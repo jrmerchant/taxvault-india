@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from "react";
 
-// Bucket definitions match Indian taxpayer document categories
+// Bucket definitions - now trait-aware
 const buckets = [
   {
     id: "tax_dept",
     title: "Tax Dept Statements",
     description: "AIS, 26AS, Income Tax Department pre-fill",
-    acceptedTypes: [".pdf", ".json", ".csv"],
-    enabledPersonas: ["salaried", "professional", "senior_citizen", "super_senior"],
+    isAlwaysEnabled: true, // Always shown
     dropText: "Drag AIS JSON / 26AS PDF / Form 26AS",
     placeholder: "Upload AIS JSON or 26AS statement",
   },
@@ -15,8 +14,7 @@ const buckets = [
     id: "salary",
     title: "Salary / Employer Proofs",
     description: "Form 16, salary slips, employer declarations",
-    acceptedTypes: [".pdf", ".txt"],
-    enabledPersonas: ["salaried", "senior_citizen", "super_senior"],
+    dependsOnTraits: ["salaried", "self_employed"],
     dropText: "Drag Form 16 / Salary Slip",
     placeholder: "Upload Form 16 (password: pan + DOB)",
   },
@@ -24,8 +22,7 @@ const buckets = [
     id: "bank",
     title: "Bank / Interest Statements",
     description: "Bank statements, FD interest, savings account details",
-    acceptedTypes: [".pdf", ".csv", ".xlsx", ".xls"],
-    enabledPersonas: ["salaried", "business", "professional"],
+    isAlwaysEnabled: true, // Always shown
     dropText: "Drag Bank Statement / FD Certificate",
     placeholder: "Upload bank statement CSV or PDF",
   },
@@ -33,8 +30,7 @@ const buckets = [
     id: "capital_gains",
     title: "Capital Gains",
     description: "Stock/equity sales, mutual fund transactions, property sales",
-    acceptedTypes: [".csv", ".xlsx", ".xls"],
-    enabledPersonas: ["business", "professional", "crypto_trader"],
+    dependsOnTraits: ["has_capital_gains", "crypto_trader"],
     dropText: "Drag Capital Gains CSV / Statement",
     placeholder: "Upload CG statement CSV",
   },
@@ -42,8 +38,7 @@ const buckets = [
     id: "crypto",
     title: "Crypto / VDA Transactions",
     description: "All crypto exchanges, FIFO calculation, 1% TDS Sec 194S",
-    acceptedTypes: [".csv", ".xlsx", ".xls"],
-    enabledPersonas: ["crypto_trader"],
+    dependsOnTraits: ["crypto_trader"],
     dropText: "Drag Crypto CSV / Exchange Export",
     placeholder: "Upload crypto transaction CSV",
   },
@@ -51,8 +46,7 @@ const buckets = [
     id: "deductions",
     title: "Deductions / Exemptions",
     description: "80C, 80D, 80G proofs, HRA declaration, home loan",
-    acceptedTypes: [".json", ".pdf", ".csv"],
-    enabledPersonas: ["salaried", "business", "professional", "senior_citizen"],
+    isAlwaysEnabled: true, // Almost everyone needs this
     dropText: "Drag Deduction Proofs / Investment Declarations",
     placeholder: "Upload 80C/80D proof declarations",
   },
@@ -60,8 +54,7 @@ const buckets = [
     id: "business",
     title: "Business / Freelance Records",
     description: "Ledger, invoices, expense receipts, GSTR (if applicable)",
-    acceptedTypes: [".pdf", ".csv", ".xlsx", ".txt"],
-    enabledPersonas: ["business"],
+    dependsOnTraits: ["self_employed"],
     dropText: "Drag Business Records / Invoices",
     placeholder: "Upload business ledger or invoices",
   },
@@ -71,14 +64,20 @@ interface BucketDropZoneProps {
   bucket: typeof buckets[number];
   onFileSelect: (file: File) => void;
   onRemove: (fileId: string) => void;
+  selectedTraits: Set<string>;
 }
 
 const BucketDropZone: React.FC<BucketDropZoneProps> = ({
   bucket,
   onFileSelect,
   onRemove,
+  selectedTraits,
 }) => {
   const [acceptedFiles, setAcceptedFiles] = useState<File[]>([]);
+
+  const traitMatch = bucket.dependsOnTraits
+    ? bucket.dependsOnTraits.some((t) => selectedTraits.has(t))
+    : true;
 
   const handleDrop = (files: File[]) => {
     const validFiles = files.filter((file) => {
@@ -98,13 +97,17 @@ const BucketDropZone: React.FC<BucketDropZoneProps> = ({
     <div className="group bg-white rounded-2xl p-6 border border-gray-200 hover:border-blue-400 transition-colors min-h-[200px]">
       <div className="flex items-start justify-between">
         <div>
-          <h3 className="text-xl font-bold text-gray-900 mb-1">{bucket.title}</h3>
-          <p className="text-sm text-gray-500">{bucket.description}</p>
-          {bucket.enabledPersonas.includes("") || bucket.enabledPersonas.length === 0
-            ? (
-              <p className="text-xs text-gray-400 mt-1">Accepted formats: {bucket.acceptedTypes.join(", ")}</p>
-            )
-            : null}
+          <h3 className="text-xl font-bold text-gray-900 mb-1">
+            {bucket.title}{traitMatch ? "" : ` (not for your profile)`}
+          </h3>
+          {!traitMatch && (
+            <p className="text-sm text-gray-400 mt-1">
+              This bucket is not displayed for your selected taxpayer traits.
+            </p>
+          )}
+          {traitMatch && (
+            <p className="text-sm text-gray-500">{bucket.description}</p>
+          )}
         </div>
         <button
           onClick={() => document.getElementById(`file-input-${bucket.id}`)?.click()}
@@ -114,10 +117,9 @@ const BucketDropZone: React.FC<BucketDropZoneProps> = ({
         </button>
       </div>
 
-      {/* Drop area */}
       <div
         id={`drop-zone-${bucket.id}`}
-        className="mt-4 p-4 border-2 dashed border-gray-300 rounded-xl hover:border-blue-500 cursor-pointer transition-colors bg-gray-50"
+        className={`mt-4 p-4 border-2 dashed border-${traitMatch ? "blue-300" : "gray-300"} cursor-pointer transition-colors bg-${traitMatch ? "gray-50" : "transparent"} ${!traitMatch ? "opacity-50" : ""}`}
         onClick={() => document.getElementById(`file-input-${bucket.id}`)?.click()}
       >
         <p className="text-center text-gray-400">
@@ -127,7 +129,6 @@ const BucketDropZone: React.FC<BucketDropZoneProps> = ({
         </p>
       </div>
 
-      {/* File input (hidden) */}
       <input
         type="file"
         multiple
@@ -140,7 +141,6 @@ const BucketDropZone: React.FC<BucketDropZoneProps> = ({
         }}
       />
 
-      {/* Uploaded files list */}
       {acceptedFiles.length > 0 && (
         <div className="mt-4 small text-gray-600">
           {acceptedFiles.map((file, i) => (
@@ -161,14 +161,25 @@ const BucketDropZone: React.FC<BucketDropZoneProps> = ({
 };
 
 export const UploadBucketGrid: React.FC = () => {
+  // Load traits from localStorage (set during FirstRunModal)
+  const storedTraits = localStorage.getItem("taxpayer_traits");
+  const selectedTraits = storedTraits 
+    ? new Set(JSON.parse(storedTraits))
+    : new Set();
+
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, File[]>>(
     {},
   );
 
+  // Compute which buckets should be enabled based on selected traits
+  const enabledBuckets = computeBucketsFromTraits(selectedTraits);
+
   const handleFileSelect = (file: File) => {
     // Find which bucket this belongs to based on extension
     const ext = `.${file.name.split(".").pop()?.toLowerCase() || ""}`;
-    const bucket = buckets.find((b) => b.acceptedTypes.includes(ext));
+    const bucket = buckets.find((b) => 
+      b.acceptedTypes.includes(ext) && computeBucketsFromTraits(selectedTraits).some((b) => b.id === b.id)
+    );
     if (bucket) {
       setUploadedFiles((prev) => ({
         ...prev,
@@ -178,7 +189,6 @@ export const UploadBucketGrid: React.FC = () => {
   };
 
   const handleRemove = (fileId: string) => {
-    // Remove from all buckets
     setUploadedFiles((prev) => {
       const newBuckets: Record<string, File[]> = {};
       for (const [bucketId, files] of Object.entries(prev)) {
@@ -188,51 +198,47 @@ export const UploadBucketGrid: React.FC = () => {
     });
   };
 
-  // Compute which buckets should be enabled based on selected persona
-  const selectedPersona = localStorage.getItem("taxpayer_persona");
-  const enabledBuckets = buckets.filter((bucket) => {
-    if (bucket.enabledPersonas.includes("")) return true; // no persona filter
-    return bucket.enabledPersonas.includes(selectedPersona || "");
-  });
+  // Compute which buckets should be shown
+  const shownBuckets = buckets.filter((b) => 
+    b.isAlwaysEnabled || computeBucketsFromTraits(selectedTraits).some((eb) => eb.id === b.id)
+  );
 
   return (
     <div className="space-y-6">
       <h2 className="text-xl font-bold text-gray-900 mb-4">
-        Document Upload ({enabledBuckets.length}/7 buckets)
+        Document Upload ({shownBuckets.length}/8 buckets)
       </h2>
 
-      {/* Show only enabled buckets */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        {enabledBuckets.map((bucket) => (
+        {shownBuckets.map((bucket) => (
           <BucketDropZone
             key={bucket.id}
             bucket={bucket}
             onFileSelect={handleFileSelect}
             onRemove={handleRemove}
+            selectedTraits={selectedTraits}
           />
         ))}
       </div>
 
       {/* Show disabled buckets info */}
-      {enabledBuckets.length < buckets.length && (
+      {buckets.length > shownBuckets.length && (
         <div className="mt-4 p-4 bg-gray-50 rounded-xl text-sm text-gray-500">
-          <p>The following buckets are not shown for your selected persona:</p>
+          <p>The following buckets are not shown for your selected profile:</p>
           <ul className="list-disc list-inside mt-2">
             {buckets
-              .filter((b) => !enabledBuckets.some((eb) => eb.id === b.id))
+              .filter((b) => !shownBuckets.some((sb) => sb.id === b.id))
               .map((b) => (
                 <li key={b.id}>{b.title}</li>
               ))}
-            )}
           </ul>
         </div>
       )}
 
       {/* Proceed button */}
-      {enabledBuckets.length > 0 && (
+      {shownBuckets.length > 0 && (
         <button
           onClick={() => {
-            // Store uploaded files reference and navigate
             if (typeof window !== "undefined") {
               localStorage.setItem(
                 "uploaded_buckets",
@@ -257,4 +263,34 @@ export const UploadBucketGrid: React.FC = () => {
       )}
     </div>
   );
+};
+
+/**
+ * Compute enabled buckets from selected traits
+ */
+const computeBucketsFromTraits = (selectedTraits: Set<string>): typeof buckets => {
+  const enabledIds = new Set<string>();
+  
+  // Add buckets enabled by trait matching
+  for (const bucket of buckets) {
+    if (bucket.isAlwaysEnabled) {
+      enabledIds.add(bucket.id);
+      continue;
+    }
+    if (bucket.dependsOnTraits) {
+      if (bucket.dependsOnTraits.some((t) => selectedTraits.has(t))) {
+        enabledIds.add(bucket.id);
+      }
+    } else {
+      // No dependency specified - enable by default
+      enabledIds.add(bucket.id);
+    }
+  }
+  
+  // Also add tax_dept and deductions always
+  enabledIds.add("tax_dept");
+  enabledIds.add("deductions");
+  
+  // Return only enabled buckets
+  return buckets.filter((b) => enabledIds.has(b.id));
 };

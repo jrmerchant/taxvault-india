@@ -66,13 +66,13 @@ flowchart TD
     subgraph Onboarding [Onboarding Phase]
         direction TB
         O1[Start Application] -->|User opens app| O2[FirstRunModal]
-        O2 -->|Select taxpayer persona| O3[TaxpayerTypeRouting]
-        O3 -->|Show/hide buckets by persona| O4[UploadBucketGrid]
+        O2 -->|Select taxpayer traits| O3[TaxpayerTypeRouting]
+        O3 -->|Show/hide buckets by traits| O4[UploadBucketGrid]
     end
 
     subgraph Document_Processing [Document Processing Phase]
         direction TB
-        O4 -->|User uploads 7 document buckets| O5[Auto-Parse Engines]
+        O4 -->|User uploads 7+ document buckets| O5[Auto-Parse Engines]
         O5 -->|PDF password unlock: pan+DOB| O6[Parsed Data]
         O6 -->|Detect ambiguities| O7[Reconciler Engine]
     end
@@ -116,51 +116,56 @@ flowchart TD
     class O8 decision
 ```
 
-## 🔐 Onboarding & Regime Selection
+## 🔐 Onboarding & Traits Selection
 
-**Important**: Regime selection timing is critical to TaxVault India's design:
+**Important**: TaxVault India now uses **trait-based** onboarding instead of fixed personas. Users select traits that define their taxpayer type:
 
-1. **FirstRunModal** - User selects one of 6 taxpayer personas AND answers:
-   - "Do you want to select your tax regime now?"
-   - **Yes** → Select Old/New regime during onboarding (stored in localStorage)
-   - **No** → Regime calculated after return generation (post-calculation)
+1. **FirstRunModal** - User selects one or more traits from:
+   - **Salaried** - Has salary income from employer, Form 16 required
+   - **Self-Employed** - Has business/profession income, ledger/maintenance required
+   - **Crypto/VDA Trader** - Has crypto/VDA transactions, 1% TDS Sec 194S applies
+   - **Capital Gains** - Has stock/equity/mutual fund sales
+   - **Senior Citizen (60-80)** - Higher basic exemption limits
+   - **Super Senior (80+)** - Highest basic exemption limits
 
-2. **TaxpayerTypeRouting** - System shows/hides upload buckets based on selected persona:
-   - E.g., "Crypto trader" → enables Crypto bucket, suggests ITR-3
-   - "Salaried" → enables Salary bucket, suggests ITR-1
+2. **Traits can be combined** - E.g., "Salaried + Crypto Trader", "Self-Employed + Capital Gains", etc.
 
-3. **UploadBucketGrid** - 7-document dashboard appears with taxpayer-type-specific buckets:
-   - Bucket 1: Tax Dept Statements (AIS/26AS)
-   - Bucket 2: Salary/Employer Proofs (Form 16)
-   - Bucket 3: Bank/Interest Statements
-   - Bucket 4: Capital Gains
-   - Bucket 5: Crypto/VDA Transactions
-   - Bucket 6: Deductions/Exemptions (80C, 80D, home loan)
-   - Bucket 7: Business/Freelance Records
+3. **TaxpayerTypeRouting** - System shows/hides upload buckets based on selected traits:
+   - E.g., "Salaried + Crypto Trader" → enables Salary + Crypto buckets, suggests ITR-3
+   - "Salaried only" → enables Salary bucket, suggests ITR-1
+   - "Self-Employed only" → enables Business bucket, suggests ITR-3
 
-4. Both regimes are **always calculated** after document processing, regardless of onboarding selection. User chooses which to file under after seeing comparison.
+4. **Both regimes are always calculated** after document processing, regardless of trait selection. User chooses which to file under after seeing comparison.
 
-## 📤 7-Bucket Document Upload
+## 📤 Document Upload - Trait-Aware 7+ Bucket System
 
-Upload documents in 7 categories (accepts .pdf, .json, .csv, .xlsx, .xls, .txt, .heic):
+Upload documents in trait-specific categories (accepts .pdf, .json, .csv, .xlsx, .xls, .txt, .heic):
 
-| Bucket | Description | Accepted Personas |
-|--------|-------------|-------------------|
-| **Tax Dept Statements** | AIS, 26AS, Income Tax Department pre-fill | All personas |
+| Bucket | Description | Enabled For |
+|--------|-------------|-------------|
+| **Tax Dept Statements** | AIS, 26AS, Income Tax Department pre-fill | **All traits** - Always shown |
 | **Salary / Employer Proofs** | Form 16, salary slips, employer declarations | Salaried, Senior/Super Senior |
-| **Bank / Interest Statements** | Bank statements, FD interest, savings details | Salaried, Business, Professional |
-| **Capital Gains** | Stock/equity sales, mutual funds, property sales | Business, Professional, Crypto |
+| **Bank / Interest Statements** | Bank statements, FD interest, savings details | **All traits** - Always shown |
+| **Capital Gains** | Stock/equity sales, mutual funds, property sales | Capital Gains, Crypto Trader |
 | **Crypto / VDA Transactions** | All crypto exchanges, FIFO calculation, 1% TDS Sec 194S | Crypto Trader |
-| **Deductions / Exemptions** | 80C, 80D, 80G proofs, HRA declaration, home loan | All personas |
-| **Business / Freelance Records** | Ledger, invoices, expense receipts, GSTR | Business |
+| **Deductions / Exemptions** | 80C, 80D, 80G proofs, HRA declaration, home loan | **Almost all traits** - Almost always shown |
+| **Business / Freelance Records** | Ledger, invoices, expense receipts, GSTR | Self-Employed, Freelancer |
 
 **Auto-PDF password unlock**: `pan.lower() + DDMMYYYY` (e.g., `abcpq1234d01011990`)
+
+**Trait combinations supported**:
+- Salaried only → ITR-1, focus on salary bucket
+- Self-Employed only → ITR-3, focus on business bucket
+- Salaried + Crypto → ITR-3, both salary and crypto buckets
+- Self-Employed + Capital Gains → ITR-3, business + CG buckets
+- Senior Citizen → ITR-1, higher exemption limits apply
+- Super Senior → ITR-1, highest exemption limits
 
 ## 🔍 Ambiguity Detection & Resolution
 
 After document parsing, the **Reconciler Engine** detects ambiguities:
 
-- **FD Interest TDS Mismatch**: TDS deducted on fixed deposit interest differs from your records
+- **FD Interest TDS Mismatch**: TDS on FD interest differs from your records
 - **VDA TDS Gap**: 1% TDS on crypto/VDA sales may not have been deducted
 - **HRA Clarification**: Actual HRA received vs eligible exemption needs confirmation
 - **Capital Gains Holding Period**: Short-term vs long-term affects tax rate
@@ -303,24 +308,6 @@ Use cases:
 ### Repository URL
 `https://github.com/jrmerchant/taxvault-india`
 
-### Creating the Repo (Already Done)
-The repository has been pushed to GitHub at:
-`https://github.com/jrmerchant/taxvault-india`
-
-### Fork/Clone for Users
-```bash
-# Clone the repository
-git clone https://github.com/jrmerchant/taxvault-india.git
-cd taxvault-india
-
-# Install and start
-./setup.sh
-./start.sh
-
-# Open browser
-open http://localhost:3000
-```
-
 ### Repository Structure
 ```
 taxvault-india/
@@ -356,8 +343,7 @@ taxvault-india/
 - ✅ `LICENSE` is MIT
 - ✅ `README.md` with complete workflow and support section
 - ✅ `CONTRIBUTING.md` included
-- ✅ `visual_workflow.md` concepts inline in README
-- ✅ Frontend components (4 TypeScript files)
+- ✅ Frontend components (4 TypeScript files with trait-based selection)
 - ✅ Sample data suite (5 anonymized fixtures)
 - ✅ QR codes for support section (Bhim + Binance)
 

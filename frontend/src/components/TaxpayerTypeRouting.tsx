@@ -1,126 +1,143 @@
 import React from "react";
 
 /**
- * TaxpayerTypeRouting - Shows/hides upload buckets based on selected persona
+ * TaxpayerTypeRouting - Shows/hides upload buckets based on selected traits
  * 
- * Reads taxpayer persona from localStorage (set during FirstRunModal)
- * and determines which of the 7 document buckets should be visible/enabled.
+ * Reads taxpayer traits from localStorage (set during FirstRunModal with trait-based selection)
+ * and determines which of the document buckets should be visible/enabled.
  * 
- * Also suggests ITR type based on persona selection.
+ * Also suggests ITR type based on trait combination.
  */
 
-const taxpayerPersonas = {
-  salaried: {
-    label: "Salaried Employee",
-    itrType: "ITR-1",
-    itrLabel: "ITR-1 (Sahaj) - Salary < ₹50L, no capital gains",
-    enabledBuckets: ["tax_dept", "salary", "bank", "deductions"],
-    excludedBuckets: ["capital_gains", "crypto", "business"],
-  },
-  business: {
-    label: "Business / Freelancer",
-    itrType: "ITR-3",
-    itrLabel: "ITR-3 - Business/profession income",
-    enabledBuckets: ["tax_dept", "bank", "business", "deductions"],
-    excludedBuckets: ["salary", "capital_gains", "crypto"],
-  },
-  professional: {
-    label: "Professional / Consultant",
-    itrType: "ITR-3",
-    itrLabel: "ITR-3 - Professional income",
-    enabledBuckets: ["tax_dept", "bank", "business", "deductions"],
-    excludedBuckets: ["salary", "capital_gains", "crypto"],
-  },
-  senior_citizen: {
-    label: "Senior Citizen (60+)",
-    itrType: "ITR-1",
-    itrLabel: "ITR-1 (Sahaj) - Senior citizen, salary < ₹50L",
-    enabledBuckets: ["tax_dept", "salary", "bank", "deductions"],
-    excludedBuckets: ["capital_gains", "crypto", "business"],
-  },
-  super_senior: {
-    label: "Super Senior Citizen (80+)",
-    itrType: "ITR-1",
-    itrLabel: "ITR-1 (Sahaj) - Super senior, salary < ₹50L",
-    enabledBuckets: ["tax_dept", "salary", "bank", "deductions"],
-    excludedBuckets: ["capital_gains", "crypto", "business"],
-  },
-  crypto_trader: {
-    label: "Crypto / VDA Trader",
-    itrType: "ITR-3",
-    itrLabel: "ITR-3 - Crypto business income",
-    enabledBuckets: ["tax_dept", "crypto", "capital_gains", "deductions"],
-    excludedBuckets: ["salary", "business"],
-  },
+const traitDescriptions = {
+  salaried: "Salaried Employee - Form 16, salary details",
+  self_employed: "Self-Employed / Freelancer - Business income, ledger required",
+  crypto_trader: "Crypto / VDA Trader - VDA transactions, 1% TDS Sec 194S",
+  has_capital_gains: "Capital Gains - Stock/equity/mutual fund sales",
+  senior_citizen: "Senior Citizen (60-80) - Higher exemption limits",
+  super_senior: "Super Senior (80+) - Highest exemption limits",
 };
 
 /**
- * Get the enabled buckets for the current selected persona
+ * Get the enabled buckets for the current selected traits
  * Returns bucket IDs that should be shown in UploadBucketGrid
  */
-export const getEnabledBuckets = (): { id: string; label: string }[] => {
-  const selectedPersona = localStorage.getItem("taxpayer_persona");
+export const getEnabledBuckets = (traits: string[]): { id: string; label: string; alwaysEnabled: boolean }[] => {
+  // Start with buckets that are always enabled
+  const alwaysEnabled = [
+    { id: "tax_dept", label: "Tax Dept Statements", alwaysEnabled: true },
+    { id: "deductions", label: "Deductions / Exemptions (80C/80D)", alwaysEnabled: true },
+    { id: "bank", label: "Bank / Interest Statements", alwaysEnabled: true },
+  ];
   
-  if (!selectedPersona || !taxpayerPersonas[selectedPersona]) {
-    // Default to showing all buckets if no persona selected
-    return [
-      { id: "tax_dept", label: "Tax Dept Statements" },
-      { id: "salary", label: "Salary / Employer Proofs" },
-      { id: "bank", label: "Bank / Interest Statements" },
-      { id: "capital_gains", label: "Capital Gains" },
-      { id: "crypto", label: "Crypto / VDA Transactions" },
-      { id: "deductions", label: "Deductions / Exemptions" },
-      { id: "business", label: "Business / Freelance Records" },
-    ];
+  // Add buckets based on traits
+  const traitBased: typeof alwaysEnabled = [];
+  const selectedTraits = new Set(traits);
+  
+  if (selectedTraits.has("salaried") || selectedTraits.has("self_employed")) {
+    traitBased.push({ id: "salary", label: "Salary / Employer Proofs", alwaysEnabled: false });
   }
   
-  const persona = taxpayerPersonas[selectedPersona as keyof typeof taxpayerPersonas];
-  return persona.enabledBuckets.map((id) => ({
-    id,
-    label: `${id.replace(/_/g, " ")} ${id === "deductions" ? "(80C/80D/80G)" : ""}`.trim(),
-  }));
+  if (selectedTraits.has("crypto_trader")) {
+    traitBased.push({ id: "crypto", label: "Crypto / VDA Transactions", alwaysEnabled: false });
+  }
+  
+  if (selectedTraits.has("has_capital_gains")) {
+    traitBased.push({ id: "capital_gains", label: "Capital Gains", alwaysEnabled: false });
+  }
+  
+  if (selectedTraits.has("senior_citizen")) {
+    traitBased.push({ id: "senior_info", label: "Senior Citizen Benefits", alwaysEnabled: false });
+  }
+  
+  if (selectedTraits.has("super_senior")) {
+    traitBased.push({ id: "super_senior_info", label: "Super Senior Benefits", alwaysEnabled: false });
+  }
+  
+  // Self-employed adds business bucket
+  if (selectedTraits.has("self_employed")) {
+    traitBased.push({ id: "business", label: "Business / Freelance Records", alwaysEnabled: false });
+  }
+  
+  // Combine and deduplicate
+  const allBuckets: typeof [...alwaysEnabled, ...traitBased] = [
+    ...alwaysEnabled,
+    ...traitBased,
+  ];
+  
+  // Remove duplicates by id
+  const seen = new Set<string>();
+  return allBuckets.filter((b) => {
+    if (seen.has(b.id)) return false;
+    seen.add(b.id);
+    return true;
+  });
 };
 
 /**
- * Get suggested ITR type and label for the current persona
+ * Get suggested ITR type and bucket configuration for the current traits
  */
-export const getSuggestedITR = (): { type: string; label: string } | null => {
-  const selectedPersona = localStorage.getItem("taxpayer_persona");
+export const getSuggestedITRAndBuckets = (traits: string[]): { 
+  itrType: string; 
+  itrLabel: string; 
+  enabledBuckets: { id: string; label: string; alwaysEnabled: boolean }[];
+} => {
+  const selectedTraits = new Set(traits);
   
-  if (!selectedPersona || !taxpayerPersonas[selectedPersona]) {
-    return null;
+  // Determine ITR type based on traits
+  let itrType = "ITR-1";
+  let itrLabel = "ITR-1 (Sahaj) - Salary < ₹50L, no capital gains";
+  
+  const hasBusiness = selectedTraits.has("self_employed");
+  const hasCrypto = selectedTraits.has("crypto_trader");
+  const hasCG = selectedTraits.has("has_capital_gains");
+  const isSenior = selectedTraits.has("senior_citizen");
+  const isSuperSenior = selectedTraits.has("super_senior");
+  
+  if (hasBusiness || hasCrypto) {
+    itrType = "ITR-3";
+    itrLabel = "ITR-3 - Business/profession income (incl. crypto)";
+  } else if (hasCG && !hasBusiness) {
+    itrType = "ITR-2";
+    itrLabel = "ITR-2 - No business income, has capital gains";
+  } else if (isSuperSenior) {
+    itrType = "ITR-1";
+    itrLabel = "ITR-1 (Sahaj) - Super senior, salary < ₹50L";
+  } else if (isSenior) {
+    itrType = "ITR-1";
+    itrLabel = "ITR-1 (Sahaj) - Senior citizen, salary < ₹50L";
   }
   
-  const persona = taxpayerPersonas[selectedPersona as keyof typeof taxpayerPersonas];
-  return {
-    type: persona.itrType,
-    label: persona.itrLabel,
-  };
+  const enabledBuckets = getEnabledBuckets(traits);
+  
+  return { itrType, itrLabel, enabledBuckets };
 };
 
 /**
  * Render the taxpayer routing info as a badge/component
  */
-export const TaxpayerTypeBadge: React.FC = () => {
-  const selectedPersona = localStorage.getItem("taxpayer_persona");
-  const suggestedITR = getSuggestedITR();
+export const TaxpayerTypeBadge: React.FC = ({ traits }: { traits: string[] }) => {
+  const { itrType, itrLabel } = getSuggestedITRAndBuckets(traits);
   
-  if (!selectedPersona) {
+  if (traits.length === 0) {
     return null;
   }
   
-  const persona = taxpayerPersonas[selectedPersona as keyof typeof taxpayerPersonas];
+  const traitLabels = traits.map((t) => {
+    if (t in traitDescriptions) return traitDescriptions[t as keyof typeof traitDescriptions];
+    return t;
+  });
   
   return (
     <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4">
       <div className="flex items-center gap-2">
         <span className="text-blue-600 font-medium">
-          {persona.label}
+          Traits: {traitLabels.join(", ")}
         </span>
       </div>
-      {suggestedITR && (
+      {itrLabel && (
         <div className="mt-2 small text-blue-700">
-          Suggested: {suggestedITR.label}
+          Suggested: {itrLabel}
         </div>
       )}
     </div>
