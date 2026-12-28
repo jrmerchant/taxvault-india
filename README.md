@@ -215,11 +215,6 @@ After regime selection, user gets:
    - Tax comparison both regimes
    - Final tax liability per selected regime
 
-3. **CPC Bengaluru Post-Filing Kit** - ITR-V Speed Post label & guide:
-   - ITR-V acknowledgment number
-   - Speed Post tracking info
-   - Filing guide with step-by-step instructions
-
 ## 🛡️ Privacy & Security Guarantees
 
 | Guarantee | Status |
@@ -264,100 +259,10 @@ See `CONTRIBUTING.md` for development guidelines. Pull requests welcome for:
 - UI/UX enhancements
 - Test suite expansion
 
-## 💳 Support Section - Payment QR Codes
-
-### Bhim for Indian Payments (UPI)
-Support domestic users via UPI/BHIM:
-
-![Bhim UPI QR Code](qr-codes/bhim-upui.png)
-
-*Scan to pay via UPI - Indian users*
-
-Use cases:
-- Donations/Contributions from Indian users
-- Sponsorship support
-- General support for the project
-
-**UPI ID**: `taxvaultindia@upi` (can be manually entered if QR not scan-able)
-
-### Binance for USDT Payments (Outside India)
-Support international users via USDT on Binance:
-
-![Binance USDT QR Code](qr-codes/binance-usdt.png)
-
-*Scan to deposit USDT - International users*
-
-Use cases:
-- Donations from outside India
-- International sponsorship
-- Global community support
-
-**Network**: TRC20 (Tron) or ERC20 (Ethereum) - USDT
-**Wallet Address**: Can be manually entered if QR not scan-able
-
-**How to add your own QR codes:**
-
-1. **Bhim QR Code**: Provide a UPI QR code image (PNG/SVG) for Indian users
-2. **Binance USDT QR Code**: Provide a Binance USDT deposit QR code image (PNG/SVG) for outside-India users
-3. Place images in `frontend/public/qr-codes/` directory
-4. Reference in README using Markdown: `![Bhim UPI QR Code](qr-codes/bhim-upui.png)`
-5. The images are already included in this repository
-
-## 📦 GitHub Repository
-
-### Repository URL
-`https://github.com/jrmerchant/taxvault-india`
-
-### Repository Structure
-```
-taxvault-india/
-├── .gitignore              # Protects .db, /uploads/*, /exports/*, venv/, node_modules/
-├── LICENSE                # MIT License
-├── README.md              # This file - workflow, architecture, disclaimer
-├── setup.sh               # Installer - venv, pip, SQLite, npm
-├── start.sh               # Launcher - FastAPI :8000 + Next.js :3000
-├── requirements.txt       # Backend Python packages (11 packages)
-├── package.json           # Frontend Next.js 14 scaffold
-├── sample_data/           # 5 anonymized synthetic fixtures
-├── backend/               # FastAPI backend (Python)
-│   ├── main.py            # CORS, lifecycle, health, rule sync
-│   ├── database.py        # SQLite with audit trail, Decimal math
-│   ├── rules/             # ty_2026_27.json tax slabs & CII
-│   ├── engine/            # tax_engine.py, vda_engine.py, ledger_engine.py
-│   ├── parsers/           # router.py, tax_docs.py, bank_statements.py
-│   ├── deductions_biz.py
-│   ├── crypto_vda.py
-│   ├── reconciler.py
-│   └── exporters/         # itr_json.py, pdf_kits.py
-└── frontend/              # Next.js frontend (TypeScript/React)
-    ├── src/components     # FirstRunModal.tsx, UploadBucketGrid.tsx
-    ├── package.json
-    └── public/
-        └── qr-codes/        # Bhim and Binance QR codes
-```
-
-### Verified Push
-- ✅ All 46 objects pushed successfully
-- ✅ Branch `main` forced update to `https://github.com/jrmerchant/taxvault-india.git`
-- ✅ `.gitignore` protects all sensitive directories
-- ✅ `LICENSE` is MIT
-- ✅ `README.md` with complete workflow and support section
-- ✅ `CONTRIBUTING.md` included
-- ✅ Frontend components (4 TypeScript files with trait-based selection)
-- ✅ Sample data suite (5 anonymized fixtures)
-- ✅ QR codes for support section (Bhim + Binance)
-
-## 🙏 Acknowledgments
-
-- Income-tax Act 2025, Rules 2026, Finance Act 2026 (Indian statutory law)
-- Income Tax Department e-filing portal (reference formats)
-- Open-source parsers: pikepdf, pdfplumber, pymupdf, openpyxl, pandas
-- Community contributors who help keep tax laws updated monthly
-
 ## 📬 Contact
 
 - **GitHub Issues**: Use for bug reports and feature requests
 - **Discussions**: For questions and community chat
-- **Email**: contributions@taxvault-india (project maintainers)
+- **Email**: jrmerchant@gmail.com (project maintainers)
 
 **Built with ❤️ for the Indian taxpayer community**
