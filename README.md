@@ -59,61 +59,31 @@ The complete user journey from onboarding to ITR export:
 
 ```mermaid
 flowchart TD
-    %% High contrast color scheme: dark backgrounds with white text
     classDef startend fill:#1a237e,stroke:#ffffff,stroke-width:2px,text-color:#ffffff;
     classDef process fill:#2e7d32,stroke:#ffffff,stroke-width:2px,text-color:#ffffff;
     classDef decision fill:#e65100,stroke:#ffffff,stroke-width:2px,text-color:#ffffff;
 
-    subgraph Onboarding [Onboarding Phase]
-        direction TB
-        O1[Start Application] -->|User opens app| O2[FirstRunModal]
-        O2 -->|Select taxpayer traits| O3[TaxpayerTypeRouting]
-        O3 -->|Show/hide buckets by traits| O4[UploadBucketGrid]
-    end
+    O1[Start Application] --> O2[FirstRunModal]
+    O2 --> O3[TaxpayerTypeRouting]
+    O3 --> O4[UploadBucketGrid]
+    O4 --> O5[Auto-Parse Engines]
+    O5 --> O6[Parsed Data]
+    O6 --> O7[Reconciler Engine]
+    O7 --> O8[DiscrepancyResolver]
+    O8 -->|User resolves| O7
+    O8 -->|Unresolved| O9[User Manual Input]
+    O7 --> O10[tax_engine.py]
+    O10 -->|New Regime| O11[New Regime Amount]
+    O10 -->|Old Regime| O12[Old Regime Amount]
+    O11 & O12 --> O13[Regime Comparator]
+    O13 --> O14[ITR JSON Generator]
+    O14 -->|schema validated| O15[ITR JSON Output]
+    O15 -->|PDF generated| O16[build_tax_computation_pdf()]
+    O16 -->|CPC Kit| O17[build_cpc_post_filing_kit()]
+    O17 -->|Ready| O17
 
-    subgraph Document_Processing [Document Processing Phase]
-        direction TB
-        O4 -->|User uploads 7+ document buckets| O5[Auto-Parse Engines]
-        O5 -->|PDF password unlock: pan+DOB| O6[Parsed Data]
-        O6 -->|Detect ambiguities| O7[Reconciler Engine]
-    end
-
-    subgraph Ambiguity_Resolution [Ambiguity Resolution Phase]
-        direction TB
-        O7 -->|FD interest, TDS mismatch, VDA gap, HRA clarification| O8[DiscrepancyResolver]
-        O8 -->|User resolves via action cards| O7[Recalculate Engine]
-        O8 -->|Unresolved ambiguities remain| O9[User Manual Input]
-    end
-
-    subgraph Tax_Calculation [Tax Calculation Phase]
-        direction TB
-        O7 -->|Both regimes calculated simultaneously| O10[tax_engine.py]
-        O10 -->|New Regime Sec 115ACA| O11[New Regime Amount]
-        O10 -->|Old Regime with 80C/80D| O12[Old Regime Amount]
-        O11 & O12 -->|Display comparison| O13[Regime Comparator]
-    end
-
-    subgraph Export_ITR [ITR Export Phase]
-        direction TB
-        O13 -->|User selects regime for filing| O14[ITR JSON Generator]
-        O14 -->|ITR-1/2/3/4 schema validated| O15[ITR JSON Output]
-        O15 -->|Tax computation PDF| O16[build_tax_computation_pdf()]
-        O16 -->|CPC Bengaluru Post-Filing Kit| O17[build_cpc_post_filing_kit()]
-        O17 -->|ITR-V Speed Post label| O18[Ready for Filing]
-    end
-
-    O4 --> O5
-    O5 --> O6
-    O6 --> O7
-    O7 --> O10
-    O13 --> O14
-    O14 --> O15
-    O15 --> O16
-    O16 --> O17
-    O17 --> O18
-
-    class O1 startend, O18 startend
-    class O2,O3,O4,O5,O6,O7,O10,O11,O12,O13,O14,O15,O16,O17 process
+    class O1 startend
+    class O2,O3,O4,O5,O6,O7,O8,O9,O10,O11,O12,O13,O14,O15,O15 process
     class O8 decision
 ```
 
@@ -334,19 +304,19 @@ taxvault-india/
 ```
 
 ### Branches
-- **main**: Base version without QR codes (clean starting point)
-- **support**: QR code configuration branch (waiting for Binance chain details)
+- **main**: Current version with all features including visual workflow
+- **support**: Previous branch (now merged)
 
 ### Verified Push
-- ✅ All objects pushed successfully to main branch
+- ✅ All objects pushed successfully
 - ✅ Branch `main` forced update to `https://github.com/jrmerchant/taxvault-india.git`
 - ✅ `.gitignore` protects all sensitive directories
 - ✅ `LICENSE` is MIT
-- ✅ `README.md` with complete workflow and no QR section (main)
+- ✅ `README.md` with complete workflow, visual diagram, and QR codes
 - ✅ `CONTRIBUTING.md` included
 - ✅ Frontend components (4 TypeScript files with trait-based selection)
 - ✅ Sample data suite (5 anonymized fixtures)
-- ✅ QR codes for support section on `support` branch (Bhim + Binance BEP20)
+- ✅ QR codes for support section (Bhim + Binance BEP20)
 
 ## 🙏 Acknowledgments
 
