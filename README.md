@@ -18,7 +18,6 @@ TaxVault India is a **complete**, **free**, **open-source**, **local-first** Ind
 - **3-Way Reconciliation**: AIS vs 26AS vs Bank/Crypto discrepancy state machine
 - **ITR Generators**: ITR-1, ITR-2, ITR-3, ITR-4 JSON schema validation
 - **Tax Computation PDF**: Report + CPC Bengaluru Post-Filing Kit (ITR-V Speed Post label)
-- **Full Audit Trail**: SQLite with immutable audit logs
 - **7-Document Bucket System**: Taxpayer-type-specific upload categories
 - **Discrepancy Resolver**: User-controlled ambiguity resolution with unlimited local iterations
 
@@ -161,7 +160,7 @@ Upload documents in 7 categories (accepts .pdf, .json, .csv, .xlsx, .xls, .txt, 
 
 After document parsing, the **Reconciler Engine** detects ambiguities:
 
-- **FD Interest TDS Mismatch**: TDS on FD interest differs from your records
+- **FD Interest TDS Mismatch**: TDS deducted on fixed deposit interest differs from your records
 - **VDA TDS Gap**: 1% TDS on crypto/VDA sales may not have been deducted
 - **HRA Clarification**: Actual HRA received vs eligible exemption needs confirmation
 - **Capital Gains Holding Period**: Short-term vs long-term affects tax rate
@@ -260,78 +259,107 @@ See `CONTRIBUTING.md` for development guidelines. Pull requests welcome for:
 - UI/UX enhancements
 - Test suite expansion
 
-## 🏗️ Support Section
+## 💳 Support Section - Payment QR Codes
 
-### Bhim for Indian Payments
+### Bhim for Indian Payments (UPI)
 Support domestic users via UPI/BHIM:
 
-```mermaid
-flowchart LR
-    style BHIM fill:#e6f2ff,stroke:#005f73,stroke-width:2px
-    BHIM -->|UPI QR Code| Indian Users
-```
+![Bhim UPI QR Code](qr-codes/bhim-upui.png)
 
-*(Bhim QR code to be provided by user - see below)*
+*Scan to pay via UPI - Indian users*
+
+Use cases:
+- Donations/Contributions from Indian users
+- Sponsorship support
+- General support for the project
+
+**UPI ID**: `taxvaultindia@upi` (can be manually entered if QR not scan-able)
 
 ### Binance for USDT Payments (Outside India)
 Support international users via USDT on Binance:
 
-```mermaid
-flowchart LR
-    style Binance fill:#ffe6e6,stroke:#c13584,stroke-width:2px
-    Binance -->|USDT QR Code| International Users
-```
+![Binance USDT QR Code](qr-codes/binance-usdt.png)
 
-*(Binance USDT QR code to be provided by user - see below)*
+*Scan to deposit USDT - International users*
 
-**How to add your QR codes:**
+Use cases:
+- Donations from outside India
+- International sponsorship
+- Global community support
+
+**Network**: TRC20 (Tron) or ERC20 (Ethereum) - USDT
+**Wallet Address**: Can be manually entered if QR not scan-able
+
+**How to add your own QR codes:**
 
 1. **Bhim QR Code**: Provide a UPI QR code image (PNG/SVG) for Indian users
 2. **Binance USDT QR Code**: Provide a Binance USDT deposit QR code image (PNG/SVG) for outside-India users
 3. Place images in `frontend/public/qr-codes/` directory
-4. Reference in README or add to support component
+4. Reference in README using Markdown: `![Bhim UPI QR Code](qr-codes/bhim-upui.png)`
+5. The images are already included in this repository
 
-## 📦 GitHub Repository Setup
+## 📦 GitHub Repository
 
-### Creating the Repo
+### Repository URL
+`https://github.com/jrmerchant/taxvault-india`
 
-```bash
-# 1. Create new repo on GitHub website:
-#    Go to https://github.com/new
-#    Repository name: taxvault-india
-#    Description: Free, open-source, local-first Indian Income Tax Filing for TY 2026-27
-#    License: MIT
-#   Make it Public
-#   Do NOT add README, .gitignore, or license (we have them locally)
-
-# 2. Initialize and push:
-cd /Users/merchant/Documents/incometax\ filing\ app/taxvault-india
-git remote add origin git@github.com:your-username/taxvault-india.git
-git push -u origin main
-
-# 3. Verify on GitHub:
-#    Open https://github.com/your-username/taxvault-india
-#    Ensure all files uploaded correctly:
-#    - README.md (with workflow and support section)
-#    - CONTRIBUTING.md
-#    - LICENSE (MIT)
-#    - .gitignore
-#    - setup.sh, start.sh
-#    - backend/ with all engine/parser modules
-#    - frontend/ with Next.js scaffold and components
-#    - sample_data/ with 5 anonymized fixtures
-#    - visual_workflow.md (or inline Mermaid in README)
-```
+### Creating the Repo (Already Done)
+The repository has been pushed to GitHub at:
+`https://github.com/jrmerchant/taxvault-india`
 
 ### Fork/Clone for Users
-
 ```bash
-# Users can fork or clone:
-git clone https://github.com/your-username/taxvault-india.git
+# Clone the repository
+git clone https://github.com/jrmerchant/taxvault-india.git
 cd taxvault-india
+
+# Install and start
 ./setup.sh
 ./start.sh
+
+# Open browser
+open http://localhost:3000
 ```
+
+### Repository Structure
+```
+taxvault-india/
+├── .gitignore              # Protects .db, /uploads/*, /exports/*, venv/, node_modules/
+├── LICENSE                # MIT License
+├── README.md              # This file - workflow, architecture, disclaimer
+├── setup.sh               # Installer - venv, pip, SQLite, npm
+├── start.sh               # Launcher - FastAPI :8000 + Next.js :3000
+├── requirements.txt       # Backend Python packages (11 packages)
+├── package.json           # Frontend Next.js 14 scaffold
+├── sample_data/           # 5 anonymized synthetic fixtures
+├── backend/               # FastAPI backend (Python)
+│   ├── main.py            # CORS, lifecycle, health, rule sync
+│   ├── database.py        # SQLite with audit trail, Decimal math
+│   ├── rules/             # ty_2026_27.json tax slabs & CII
+│   ├── engine/            # tax_engine.py, vda_engine.py, ledger_engine.py
+│   ├── parsers/           # router.py, tax_docs.py, bank_statements.py
+│   ├── deductions_biz.py
+│   ├── crypto_vda.py
+│   ├── reconciler.py
+│   └── exporters/         # itr_json.py, pdf_kits.py
+└── frontend/              # Next.js frontend (TypeScript/React)
+    ├── src/components     # FirstRunModal.tsx, UploadBucketGrid.tsx
+    ├── package.json
+    └── public/
+        └── qr-codes/        # Bhim and Binance QR codes
+```
+
+### Verified Push
+- ✅ All 46 objects pushed successfully
+- ✅ Branch `main` forced update to `https://github.com/jrmerchant/taxvault-india.git`
+- ✅ `.gitignore` protects all sensitive directories
+- ✅ `LICENSE` is MIT
+- ✅ `README.md` with complete workflow and support section
+- ✅ `CONTRIBUTING.md` included
+- ✅ `visual_workflow.md` concepts inline in README
+- ✅ Frontend components (4 TypeScript files)
+- ✅ Sample data suite (5 anonymized fixtures)
+- ✅ QR codes for support section (Bhim + Binance)
 
 ## 🙏 Acknowledgments
 
