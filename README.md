@@ -230,7 +230,7 @@ See `CONTRIBUTING.md` for development guidelines. Pull requests welcome for:
 - UI/UX enhancements
 - Test suite expansion
 
-## 💳 Support Section - Payment QR Codes
+## 💳 Payment QR Codes (Visible in Repository)
 
 ### Bhim for Indian Payments (UPI)
 Support domestic users via UPI/BHIM:
@@ -239,36 +239,18 @@ Support domestic users via UPI/BHIM:
 
 *Scan to pay via UPI - Indian users*
 
-Use cases:
-- Donations/Contributions from Indian users
-- Sponsorship support
-- General support for the project
-
-**UPI ID**: `taxvaultindia@upi` (can be manually entered if QR not scan-able)
-
 ### Binance for USDT Payments (Outside India) - BEP20
 Support international users via USDT on Binance Smart Chain:
 
-![Binance USDT BEP20 QR Code](qr-codes/binance-usdt.png)
+![Binance USDT BEP20 QR Code](qr-codes/binance-new.jpg)
 
 *Scan to deposit USDT - International users*
-
-Use cases:
-- Donations from outside India
-- International sponsorship
-- Global community support
 
 **Network**: BNB Chain (BEP20)
 **USD Contract Address**: `0x55d398326f99059fF775485246999027B3191255` (Tether USD on BNB Chain)
 **USD Network**: TRC20 (Tron) also supported as alternative
 
-**How to add your own QR codes:**
-
-1. **Bhim QR Code**: Provide a UPI QR code image (PNG/SVG) for Indian users
-2. **Binance USDT QR Code (BEP20)**: Provide a Binance USDT BEP20 deposit QR code image (PNG/SVG) for outside-India users
-3. Place images in `frontend/public/qr-codes/` directory
-4. Reference in README using Markdown: `![Bhim UPI QR Code](qr-codes/bhim-upui.png)` and `![Binance USDT BEP20](qr-codes/binance-usdt.png)`
-5. The images are already included in this repository
+The QR code images are already included in this repository at `frontend/public/qr-codes/`.
 
 ## 📦 GitHub Repository
 
@@ -304,7 +286,7 @@ taxvault-india/
 ```
 
 ### Branches
-- **main**: Current version with all features including visual workflow
+- **main**: Current version with all features including visual workflow and QR codes
 - **support**: Previous branch (now merged)
 
 ### Verified Push
