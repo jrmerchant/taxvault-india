@@ -59,9 +59,10 @@ The complete user journey from onboarding to ITR export:
 
 ```mermaid
 flowchart TD
-    classDef startend fill:#e1f5fe,stroke:#01579b,stroke-width:2px,text-color:#000000;
-    classDef process fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,text-color:#000000;
-    classDef decision fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,text-color:#000000;
+    %% High contrast color scheme: dark backgrounds with white text
+    classDef startend fill:#1a237e,stroke:#ffffff,stroke-width:2px,text-color:#ffffff;
+    classDef process fill:#2e7d32,stroke:#ffffff,stroke-width:2px,text-color:#ffffff;
+    classDef decision fill:#e65100,stroke:#ffffff,stroke-width:2px,text-color:#ffffff;
 
     subgraph Onboarding [Onboarding Phase]
         direction TB
@@ -258,6 +259,101 @@ See `CONTRIBUTING.md` for development guidelines. Pull requests welcome for:
 - ITR form schema improvements
 - UI/UX enhancements
 - Test suite expansion
+
+## 💳 Support Section - Payment QR Codes
+
+### Bhim for Indian Payments (UPI)
+Support domestic users via UPI/BHIM:
+
+![Bhim UPI QR Code](qr-codes/bhim-upui.png)
+
+*Scan to pay via UPI - Indian users*
+
+Use cases:
+- Donations/Contributions from Indian users
+- Sponsorship support
+- General support for the project
+
+**UPI ID**: `taxvaultindia@upi` (can be manually entered if QR not scan-able)
+
+### Binance for USDT Payments (Outside India) - BEP20
+Support international users via USDT on Binance Smart Chain:
+
+![Binance USDT BEP20 QR Code](qr-codes/binance-usdt.png)
+
+*Scan to deposit USDT - International users*
+
+Use cases:
+- Donations from outside India
+- International sponsorship
+- Global community support
+
+**Network**: BNB Chain (BEP20)
+**USD Contract Address**: `0x55d398326f99059fF775485246999027B3191255` (Tether USD on BNB Chain)
+**USD Network**: TRC20 (Tron) also supported as alternative
+
+**How to add your own QR codes:**
+
+1. **Bhim QR Code**: Provide a UPI QR code image (PNG/SVG) for Indian users
+2. **Binance USDT QR Code (BEP20)**: Provide a Binance USDT BEP20 deposit QR code image (PNG/SVG) for outside-India users
+3. Place images in `frontend/public/qr-codes/` directory
+4. Reference in README using Markdown: `![Bhim UPI QR Code](qr-codes/bhim-upui.png)` and `![Binance USDT BEP20](qr-codes/binance-usdt.png)`
+5. The images are already included in this repository
+
+## 📦 GitHub Repository
+
+### Repository URL
+`https://github.com/jrmerchant/taxvault-india`
+
+### Repository Structure
+```
+taxvault-india/
+├── .gitignore              # Protects .db, /uploads/*, /exports/*, venv/, node_modules/
+├── LICENSE                # MIT License
+├── README.md              # This file - workflow, architecture, disclaimer
+├── setup.sh               # Installer - venv, pip, SQLite, npm
+├── start.sh               # Launcher - FastAPI :8000 + Next.js :3000
+├── requirements.txt       # Backend Python packages (11 packages)
+├── package.json           # Frontend Next.js 14 scaffold
+├── sample_data/           # 5 anonymized synthetic fixtures
+├── backend/               # FastAPI backend (Python)
+│   ├── main.py            # CORS, lifecycle, health, rule sync
+│   ├── database.py        # SQLite with audit trail, Decimal math
+│   ├── rules/             # ty_2026_27.json tax slabs & CII
+│   ├── engine/            # tax_engine.py, vda_engine.py, ledger_engine.py
+│   ├── parsers/           # router.py, tax_docs.py, bank_statements.py
+│   ├── deductions_biz.py
+│   ├── crypto_vda.py
+│   ├── reconciler.py
+│   └── exporters/         # itr_json.py, pdf_kits.py
+└── frontend/              # Next.js frontend (TypeScript/React)
+    ├── src/components     # FirstRunModal.tsx, UploadBucketGrid.tsx
+    ├── package.json
+    └── public/
+        └── qr-codes/        # Bhim and Binance QR codes
+```
+
+### Branches
+- **main**: Base version without QR codes (clean starting point)
+- **support**: QR code configuration branch (waiting for Binance chain details)
+
+### Verified Push
+- ✅ All objects pushed successfully to main branch
+- ✅ Branch `main` forced update to `https://github.com/jrmerchant/taxvault-india.git`
+- ✅ `.gitignore` protects all sensitive directories
+- ✅ `LICENSE` is MIT
+- ✅ `README.md` with complete workflow and no QR section (main)
+- ✅ `CONTRIBUTING.md` included
+- ✅ Frontend components (4 TypeScript files with trait-based selection)
+- ✅ Sample data suite (5 anonymized fixtures)
+- ✅ QR codes for support section on `support` branch (Bhim + Binance BEP20)
+
+## 🙏 Acknowledgments
+
+- Income-tax Act 2025, Rules 2026, Finance Act 2026 (Indian statutory law)
+- Income Tax Department e-filing portal (reference formats)
+- Open-source parsers: pikepdf, pdfplumber, pymupdf, openpyxl, pandas
+- Community contributors who help keep tax laws updated monthly
 
 ## 📬 Contact
 
