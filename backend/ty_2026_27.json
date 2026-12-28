@@ -1,0 +1,203 @@
+{
+  "taxYear": "2026-27",
+  "financeAct": "2026",
+  "incomeTaxAct": "2025",
+  "taxSlabs": {
+    "newRegime": {
+      "name": "New Regime Sec 115ACA",
+      "default": true,
+      "slabs": [
+        {"min": 0, "max": 400000, "rate": 0, "label": "No tax"},
+        {"min": 400001, "max": 800000, "rate": 5, "label": "5%"},
+        {"min": 800001, "max": 1200000, "rate": 10, "label": "10%"},
+        {"min": 1200001, "max": 1600000, "rate": 15, "label": "15%"},
+        {"min": 1600001, "max": 2000000, "rate": 20, "label": "20%"},
+        {"min": 2000001, "max": None, "rate": 30, "label": "30%"}
+      ],
+      "rebateU87A": {
+        "incomeThreshold": 700000,
+        "fullRebate": 25000,
+        "partialRebateThreshold": 700001,
+        "partialRebateFormula": "rebate = 25000 - (totalIncome - 700000) * 0.25"
+      },
+      "surcharge": {
+        "rateThreshold": 5000000,
+        "slabs": [
+          {"threshold": 5000000, "rate": 10, "label": "10% up to ₹50 lakh"},
+          {"threshold": 10000000, "rate": 15, "label": "15% up to ₹1 crore"},
+          {"threshold": 20000000, "rate": 25, "label": "25% up to ₹2 crore"},
+          {"threshold": None, "rate": 37, "label": "37% above ₹2 crore"}
+        ]
+      },
+      "cess": 4
+    },
+    "oldRegime": {
+      "name": "Old Regime (with deductions)",
+      "default": false,
+      "slabs": [
+        {"min": 0, "max": 300000, "rate": 0, "label": "No tax"},
+        {"min": 300001, "max": 600000, "rate": 5, "label": "5%"},
+        {"min": 600001, "max": 900000, "rate": 10, "label": "10%"},
+        {"min": 900001, "max": 1200000, "rate": 15, "label": "15%"},
+        {"min": 1200001, "max": 1500000, "rate": 20, "label": "20%"},
+        {"min": 1500001, "max": None, "rate": 30, "label": "30%"}
+      ],
+      "rebateU87A": {
+        "incomeThreshold": 500000,
+        "fullRebate": 25000,
+        "partialRebateThreshold": 500001,
+        "partialRebateFormula": "rebate = 25000 - (totalIncome - 500000) * 0.25"
+      },
+      "surcharge": {
+        "rateThreshold": 5000000,
+        "slabs": [
+          {"threshold": 5000000, "rate": 10, "label": "10% up to ₹50 lakh"},
+          {"threshold": 10000000, "rate": 15, "label": "15% up to ₹1 crore"},
+          {"threshold": 20000000, "rate": 25, "label": "25% up to ₹2 crore"},
+          {"threshold": None, "rate": 37, "label": "37% above ₹2 crore"}
+        ]
+      },
+      "cess": 4
+    }
+  },
+  "CII": {
+    "baseYear": 2021,
+    "baseIndex": 100,
+    "currentYear": 2026,
+    "currentIndex": 363,
+    "indexFormula": "CII_current = CII_base * (Index_current / Index_base)",
+    "usage": "Capital gains indexation for long-term assets"
+  },
+  "incomeHeads": [
+    "Salaries",
+    "House Property",
+    "Business & Profession",
+    "Capital Gains",
+    "Other Sources"
+  ],
+  "sections": {
+    "80C": {
+      "limit": 150000,
+      "subSections": [
+        "PPF, EPF, VPF",
+        "Life insurance premium",
+        "ELSS mutual funds",
+        "LIC premium",
+        "Tuition fees",
+        "Stamp duty for home",
+        "GPF (Government employees)",
+        "NSC (National Savings Certificate)"
+      ]
+    },
+    "80CCD": {
+      "limit": 50000,
+      "subSections": [
+        "NPS (National Pension Scheme)",
+        "Atal Pension Yojana"
+      ],
+      "additionalTo80C": true
+    },
+    "80D": {
+      "limits": {
+        "selfBelow60": 25000,
+        "selfAbove60": 50000,
+        "parentsBelow60": 25000,
+        "parentsAbove60": 50000,
+        "bothParentsAbove60": 100000
+      },
+      "subSections": [
+        "Health insurance premium",
+        "Critical illness rider",
+        "Preventive health check-up"
+      ]
+    },
+    "80G": {
+      "categories": ["35%", "50%", "100%"],
+      "eligible": [
+        "PM's CARES Fund",
+        "State PM's Relief Fund",
+        "National blood transfusion fund",
+        "Zoological parks",
+        "Heritage museums"
+      ]
+    },
+    "80TTA": {
+      "limit": 10000,
+      "source": "Savings account interest (cooperative/Post office/bank)"
+    },
+    "80TTB": {
+      "limit": 50000,
+      "source": "Senior citizen interest (FD, savings, etc.)"
+    },
+    "24b": {
+      "limit": 200000,
+      "purpose": "Home loan interest on self-occupied property"
+    }
+  },
+  "capitalGains": {
+    "section194L": {
+      "tcsRate": 0.1,
+      "threshold": 50000,
+      "applicability": "Overseas travel package"
+    },
+    "indexation": {
+      "method": "Cost Inflation Index (CII)",
+      "baseYear": 2021,
+      "formula": "Indexed Cost = (CII_current / CII_base) * Actual Cost"
+    },
+    "shortTerm": {
+      "equity": {
+        "holdingPeriod": 12,
+        "taxRate": 15,
+        "notes": "STCG uSec 111A (equity equity STT paid)"
+      },
+      "other": {
+        "holdingPeriod": 36,
+        "taxRate": "slab_rate",
+        "notes": "STCG other assets added to income"
+      }
+    },
+    "longTerm": {
+      "equity": {
+        "holdingPeriod": 12,
+        "taxRate": 10,
+        "notes": "LTCG uSec 112(1) without indexation for listed equity (1.25% from FY 2024-25, grandfathered)"
+      },
+      "other": {
+        "holdingPeriod": 36,
+        "taxRate": 20,
+        "notes": "LTCG with indexation OR 10% without indexation (choice)"
+      }
+    }
+  },
+  "presumptive": {
+    "44AD": {
+      "limit": 20000000,
+      "taxRate": 8,
+      "turnoverCriteria": "Total turnover/gross receipts ≤ 2 crore"
+    },
+    "44ADA": {
+      "limit": 5000000,
+      "taxRate": 50,
+      "professionCriteria": "Gross receipts ≤ 50 lakh",
+      "taxRate": 50  -- 50% of gross receipts
+    },
+    "44AE": {
+      "limit": "per vehicle",
+      "transportOperating": "Heavy goods vehicles",
+      "notation": "Only for specified businesses"
+    }
+  },
+  "tdsSections": {
+    "192": "Salary TDS (employer deducted)",
+    "193": "Interest on securities TDS",
+    "194A": "Interest on securities other than securities TDS",
+    "194": "Dividends TDS",
+    "194IB": "Rent TDS (Section 194IB)",
+    "194C": "Contractor payments TDS",
+    "194J": "Professional/technical services TDS",
+    "194I": "Rent/commission TDS",
+    "194R": "Perquisite/business TDS",
+    "194S": "Crypto/VDA transfers TDS 1%"
+  }
+}

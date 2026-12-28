@@ -1,0 +1,9 @@
+date,exchange,coin,trade_type,quantity,price_inr,inr_value,usd_value,fee_inr,tds_deducted,remarks
+01-04-2025,Binance,BTC,buy,0.5,3200000,1600000,21000,0,0,"Opening position"
+15-12-2025,Binance,BTC,sell,0.5,3800000,1900000,25000,500,200,"Sold at profit > 1yr, 0% LTCG tax"
+20-12-2025,CoinSwitch,ETH,buy,2,180000,360000,4700,100,0,"ETH accumulation"
+31-12-2025,CoinSwitch,ETH,sell,2,200000,400000,5200,200,10,"Sold within 365 days, 30% VDA tax applicable"
+05-01-2026,Upstox,SOL,buy,10,25000,250000,3300,50,0,"SOL position build-up"
+15-01-2026,Upstox,SOL,sell,10,28000,280000,3700,75,0,"Sold at gain"
+20-01-2026,KoinX,XRP,buy,5000,45,225000,3000,25,0,"XRP accumulation"
+31-01-2026,KoinX,XRP,sell,5000,55,275000,3600,30,15,"Sold within 365 days, 1% TDS Sec 194S"

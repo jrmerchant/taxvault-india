@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+pydantic[dotenv]
+pikepdf
+pdfplumber
+pymupdf
+pandas
+openpyxl
+pillow
+reportlab

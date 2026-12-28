@@ -1,0 +1,27 @@
+# Python
+venv/
+.env*
+__pycache__/
+*.pyc
+*.pyo
+**/__init__.py
+
+# SQLite
+*.db
+*.sqlite*
+/tax_vault.db*
+
+# Uploads/Exports (user financial data)
+/uploads/*
+/exports/*
+
+# Next.js
+.next/
+/out/
+
+# Node
+node_modules/
+package-lock.json
+
+# System
+.DS_Store

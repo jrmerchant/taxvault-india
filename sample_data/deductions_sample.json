@@ -1,0 +1,51 @@
+{
+  "pan": "AAAAA1111A",
+  "assessmentYear": "2026-27",
+  "grossTotalIncome": 2237000,
+  "deductions": {
+    "section80C": {
+      "grossAmount": 150000,
+      "amountClaimed": 150000,
+      "investments": [
+        {"head": "PF", "amount": 50000, "year": "2025-26"},
+        {"head": "PPF", "amount": 50000, "year": "2025-26"},
+        {"head": "ELSS", "amount": 30000, "year": "2025-26"},
+        {"head": "LIC Premium", "amount": 20000, "year": "2025-26"}
+      ],
+      "expenditure": [
+        {"head": "Tuition Fees", "amount": 15000, "year": "2025-26", "children": [2, 5]}
+      ]
+    ],
+    "section80D": {
+      "grossAmount": 25000,
+      "amountClaimed": 25000,
+      "investments": [
+        {"head": "Health Insurance Self", "amount": 15000, "year": "2025-26", "age": 35, "family": "self"},
+        {"head": "Health Insurance Parents", "amount": 10000, "year": "2025-26", "age": 68, "family": "parents"}
+      ]
+    },
+    "section80G": {
+      "grossAmount": 12000,
+      "amountClaimed": 12000,
+      "investments": [
+        {"head": "PM's CARES Fund", "amount": 5000, "year": "2025-26", "mode": "UPI"},
+        {"head": "Red Cross Society", "amount": 7000, "year": "2025-26", "mode": "Cash"}
+      ]
+    },
+    "section80TTA": {
+      "grossAmount": 12000,
+      "amountClaimed": 12000,
+      "source": "Savings Account Interest (HDFC)"
+    },
+    "houseProperty": {
+      "grossAmount": 0,
+      "amountClaimed": 0,
+      "rentReceived": 0,
+      "homeLoanInterest": 0
+    }
+  },
+ "totalDeductions": 187000,
+ "taxableIncomeAfterDeductions": 2050000,
+ "netTaxPayable": 185000,
+ "ced": 18500
+}
