@@ -19,6 +19,8 @@ TaxVault India is a **complete**, **free**, **open-source**, **local-first** Ind
 - **ITR Generators**: ITR-1, ITR-2, ITR-3, ITR-4 JSON schema validation
 - **Tax Computation PDF**: Report + CPC Bengaluru Post-Filing Kit (ITR-V Speed Post label)
 - **Full Audit Trail**: SQLite with immutable audit logs
+- **7-Document Bucket System**: Taxpayer-type-specific upload categories
+- **Discrepancy Resolver**: User-controlled ambiguity resolution with unlimited local iterations
 
 ## 🚀 Quickstart
 
@@ -52,44 +54,169 @@ Contains anonymized synthetic test fixtures:
 
 All data is **100% synthetic** and **anonymized**. No real PANs, Aadhaar, or financial data.
 
-## 🏗️ Architecture
+## 📊 Visual Workflow
+
+The complete user journey from onboarding to ITR export:
 
 ```mermaid
 flowchart TD
-    subgraph Frontend [Next.js 14 (App Router)]
-        direction LR
-        UI["/upload / dashboard / comparator / exports"]
-        Dropzone["react-dropzone drag-and-drop"]
-        RegimeCmp["Regime Comparator (New vs Old)"]
-        Discrepancy["Discrepancy Drawer (AIS vs 26AS vs Bank)"]
-        ExportModal["Filing Export Modal"]
+    classDef startend fill:#e1f5fe,stroke:#01579b,stroke-width:2px,text-color:#000000;
+    classDef process fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,text-color:#000000;
+    classDef decision fill:#fff3e0,stroke:#ef6c00,stroke-width:2px,text-color:#000000;
+
+    subgraph Onboarding [Onboarding Phase]
+        direction TB
+        O1[Start Application] -->|User opens app| O2[FirstRunModal]
+        O2 -->|Select taxpayer persona| O3[TaxpayerTypeRouting]
+        O3 -->|Show/hide buckets by persona| O4[UploadBucketGrid]
     end
 
-    subgraph Backend [FastAPI (Python 3.12)]
-        direction LR
-        Main["main.py: CORS, lifecycle, health, rule sync"]
-        DB["SQLite tax_vault.db with audit-trail"]
-        Rules["ty_2026_27.json tax slabs & CII"]
-        Engine["tax_engine.py: Deterministic TY 2026-27"]
-        VDA["vda_engine.py: 30% flat + 1% TDS"]
-        Ledger["ledger_engine.py: 44AD/44ADA double-entry"]
-        Reconciler["reconciler.py: 3-way reconciliation"]
-        Exporters["itr_json.py + pdf_kits.py"]
-        Parsers["router.py + document parsers"]
+    subgraph Document_Processing [Document Processing Phase]
+        direction TB
+        O4 -->|User uploads 7 document buckets| O5[Auto-Parse Engines]
+        O5 -->|PDF password unlock: pan+DOB| O6[Parsed Data]
+        O6 -->|Detect ambiguities| O7[Reconciler Engine]
     end
 
-    UI -->|HTTP| Main
-    Main -->|SQL| DB
-    Main -->|Load| Rules
-    Main -->|Compute| Engine
-    Main -->|Crypto| VDA
-    Main -->|Business| Ledger
-    Engine -->|Reconcile| Reconciler
-    Reconciler -->|Export| Exporters
-    Parsers -->|Data| Main
+    subgraph Ambiguity_Resolution [Ambiguity Resolution Phase]
+        direction TB
+        O7 -->|FD interest, TDS mismatch, VDA gap, HRA clarification| O8[DiscrepancyResolver]
+        O8 -->|User resolves via action cards| O7[Recalculate Engine]
+        O8 -->|Unresolved ambiguities remain| O9[User Manual Input]
+    end
+
+    subgraph Tax_Calculation [Tax Calculation Phase]
+        direction TB
+        O7 -->|Both regimes calculated simultaneously| O10[tax_engine.py]
+        O10 -->|New Regime Sec 115ACA| O11[New Regime Amount]
+        O10 -->|Old Regime with 80C/80D| O12[Old Regime Amount]
+        O11 & O12 -->|Display comparison| O13[Regime Comparator]
+    end
+
+    subgraph Export_ITR [ITR Export Phase]
+        direction TB
+        O13 -->|User selects regime for filing| O14[ITR JSON Generator]
+        O14 -->|ITR-1/2/3/4 schema validated| O15[ITR JSON Output]
+        O15 -->|Tax computation PDF| O16[build_tax_computation_pdf()]
+        O16 -->|CPC Bengaluru Post-Filing Kit| O17[build_cpc_post_filing_kit()]
+        O17 -->|ITR-V Speed Post label| O18[Ready for Filing]
+    end
+
+    O4 --> O5
+    O5 --> O6
+    O6 --> O7
+    O7 --> O10
+    O13 --> O14
+    O14 --> O15
+    O15 --> O16
+    O16 --> O17
+    O17 --> O18
+
+    class O1 startend, O18 startend
+    class O2,O3,O4,O5,O6,O7,O10,O11,O12,O13,O14,O15,O16,O17 process
+    class O8 decision
 ```
 
-## 🔒 Privacy & Security Guarantees
+## 🔐 Onboarding & Regime Selection
+
+**Important**: Regime selection timing is critical to TaxVault India's design:
+
+1. **FirstRunModal** - User selects one of 6 taxpayer personas AND answers:
+   - "Do you want to select your tax regime now?"
+   - **Yes** → Select Old/New regime during onboarding (stored in localStorage)
+   - **No** → Regime calculated after return generation (post-calculation)
+
+2. **TaxpayerTypeRouting** - System shows/hides upload buckets based on selected persona:
+   - E.g., "Crypto trader" → enables Crypto bucket, suggests ITR-3
+   - "Salaried" → enables Salary bucket, suggests ITR-1
+
+3. **UploadBucketGrid** - 7-document dashboard appears with taxpayer-type-specific buckets:
+   - Bucket 1: Tax Dept Statements (AIS/26AS)
+   - Bucket 2: Salary/Employer Proofs (Form 16)
+   - Bucket 3: Bank/Interest Statements
+   - Bucket 4: Capital Gains
+   - Bucket 5: Crypto/VDA Transactions
+   - Bucket 6: Deductions/Exemptions (80C, 80D, home loan)
+   - Bucket 7: Business/Freelance Records
+
+4. Both regimes are **always calculated** after document processing, regardless of onboarding selection. User chooses which to file under after seeing comparison.
+
+## 📤 7-Bucket Document Upload
+
+Upload documents in 7 categories (accepts .pdf, .json, .csv, .xlsx, .xls, .txt, .heic):
+
+| Bucket | Description | Accepted Personas |
+|--------|-------------|-------------------|
+| **Tax Dept Statements** | AIS, 26AS, Income Tax Department pre-fill | All personas |
+| **Salary / Employer Proofs** | Form 16, salary slips, employer declarations | Salaried, Senior/Super Senior |
+| **Bank / Interest Statements** | Bank statements, FD interest, savings details | Salaried, Business, Professional |
+| **Capital Gains** | Stock/equity sales, mutual funds, property sales | Business, Professional, Crypto |
+| **Crypto / VDA Transactions** | All crypto exchanges, FIFO calculation, 1% TDS Sec 194S | Crypto Trader |
+| **Deductions / Exemptions** | 80C, 80D, 80G proofs, HRA declaration, home loan | All personas |
+| **Business / Freelance Records** | Ledger, invoices, expense receipts, GSTR | Business |
+
+**Auto-PDF password unlock**: `pan.lower() + DDMMYYYY` (e.g., `abcpq1234d01011990`)
+
+## 🔍 Ambiguity Detection & Resolution
+
+After document parsing, the **Reconciler Engine** detects ambiguities:
+
+- **FD Interest TDS Mismatch**: TDS on FD interest differs from your records
+- **VDA TDS Gap**: 1% TDS on crypto/VDA sales may not have been deducted
+- **HRA Clarification**: Actual HRA received vs eligible exemption needs confirmation
+- **Capital Gains Holding Period**: Short-term vs long-term affects tax rate
+- **Deduction Proof Gap**: Declared 80C/80D investments lacking proof documents
+
+**DiscrepancyResolver** - User resolves via action cards:
+- Accept suggested values
+- Manually override with custom input
+- Mark "skip" for CA verification
+- Unlimited local iterations (no data leaves machine)
+
+## ⚖️ Both Regime Calculation
+
+After ambiguity resolution, **both regimes are calculated simultaneously**:
+
+### New Regime (Sec 115ACA)
+- Slabs from Finance Act 2026
+- Lower tax rates, fewer deductions
+- Basic exemption: ₹3 lakh
+- Standard deduction: ₹75,000
+- Rebate uSec 87A: ≤₹7L (₹25K full/partial)
+- Surcharge: 10%/15%/25%/37%
+
+### Old Regime
+- With 80C/80D/24b deductions
+- Higher tax rates, more deductions
+- Basic exemption: ₹2.5L (below 60), ₹3L (60-80), ₹5L (80+)
+- Standard deduction: ₹50,000
+- Rebate uSec 87A: ≤₹5L (₹25K full/partial)
+- Surcharge: 10%/15%/25%/37%
+
+**User sees comparison** and chooses which regime to file under. Selection is made **AFTER** calculation, not before.
+
+## 📄 ITR Export
+
+After regime selection, user gets:
+
+1. **ITR JSON** - Schema-validated against Income Tax Department format
+   - ITR-1: Salary <₹50L, no CG
+   - ITR-2: No business income
+   - ITR-3: Business/profession income (incl. crypto)
+   - ITR-4: Presumptive taxation (44AD/44ADA)
+
+2. **Tax Computation PDF** - Full report with:
+   - Income breakdown by head
+   - Deductions claimed (80C, 80D, etc.)
+   - Tax comparison both regimes
+   - Final tax liability per selected regime
+
+3. **CPC Bengaluru Post-Filing Kit** - ITR-V Speed Post label & guide:
+   - ITR-V acknowledgment number
+   - Speed Post tracking info
+   - Filing guide with step-by-step instructions
+
+## 🛡️ Privacy & Security Guarantees
 
 | Guarantee | Status |
 |-----------|--------|
@@ -99,6 +226,8 @@ flowchart TD
 | Financial data stays on disk | ✅ SQLite only, no uploads to cloud |
 | Anonymized sample data only | ✅ No real user data in repo |
 | MIT License - free to fork | ✅ Open source |
+
+**.gitignore protects**: `.db`, `/uploads/*`, `/exports/*`, `venv/`, `node_modules/`, `.next/`, `.env*`
 
 ## 📄 Legal Disclaimer
 
@@ -124,13 +253,97 @@ MIT License (Copyright 2026 TaxVault India Contributors)
 
 ## 🤝 Contributing
 
-See `CONTRIBUTING.md` (in development). Pull requests welcome for:
+See `CONTRIBUTING.md` for development guidelines. Pull requests welcome for:
 - Additional document parsers
 - Tax law updates (Finance Act amendments)
 - ITR form schema improvements
 - UI/UX enhancements
 - Test suite expansion
 
----
+## 🏗️ Support Section
+
+### Bhim for Indian Payments
+Support domestic users via UPI/BHIM:
+
+```mermaid
+flowchart LR
+    style BHIM fill:#e6f2ff,stroke:#005f73,stroke-width:2px
+    BHIM -->|UPI QR Code| Indian Users
+```
+
+*(Bhim QR code to be provided by user - see below)*
+
+### Binance for USDT Payments (Outside India)
+Support international users via USDT on Binance:
+
+```mermaid
+flowchart LR
+    style Binance fill:#ffe6e6,stroke:#c13584,stroke-width:2px
+    Binance -->|USDT QR Code| International Users
+```
+
+*(Binance USDT QR code to be provided by user - see below)*
+
+**How to add your QR codes:**
+
+1. **Bhim QR Code**: Provide a UPI QR code image (PNG/SVG) for Indian users
+2. **Binance USDT QR Code**: Provide a Binance USDT deposit QR code image (PNG/SVG) for outside-India users
+3. Place images in `frontend/public/qr-codes/` directory
+4. Reference in README or add to support component
+
+## 📦 GitHub Repository Setup
+
+### Creating the Repo
+
+```bash
+# 1. Create new repo on GitHub website:
+#    Go to https://github.com/new
+#    Repository name: taxvault-india
+#    Description: Free, open-source, local-first Indian Income Tax Filing for TY 2026-27
+#    License: MIT
+#   Make it Public
+#   Do NOT add README, .gitignore, or license (we have them locally)
+
+# 2. Initialize and push:
+cd /Users/merchant/Documents/incometax\ filing\ app/taxvault-india
+git remote add origin git@github.com:your-username/taxvault-india.git
+git push -u origin main
+
+# 3. Verify on GitHub:
+#    Open https://github.com/your-username/taxvault-india
+#    Ensure all files uploaded correctly:
+#    - README.md (with workflow and support section)
+#    - CONTRIBUTING.md
+#    - LICENSE (MIT)
+#    - .gitignore
+#    - setup.sh, start.sh
+#    - backend/ with all engine/parser modules
+#    - frontend/ with Next.js scaffold and components
+#    - sample_data/ with 5 anonymized fixtures
+#    - visual_workflow.md (or inline Mermaid in README)
+```
+
+### Fork/Clone for Users
+
+```bash
+# Users can fork or clone:
+git clone https://github.com/your-username/taxvault-india.git
+cd taxvault-india
+./setup.sh
+./start.sh
+```
+
+## 🙏 Acknowledgments
+
+- Income-tax Act 2025, Rules 2026, Finance Act 2026 (Indian statutory law)
+- Income Tax Department e-filing portal (reference formats)
+- Open-source parsers: pikepdf, pdfplumber, pymupdf, openpyxl, pandas
+- Community contributors who help keep tax laws updated monthly
+
+## 📬 Contact
+
+- **GitHub Issues**: Use for bug reports and feature requests
+- **Discussions**: For questions and community chat
+- **Email**: contributions@taxvault-india (project maintainers)
 
 **Built with ❤️ for the Indian taxpayer community**
