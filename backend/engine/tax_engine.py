@@ -404,7 +404,7 @@ class TaxEngineTY202627:
             (Decimal("800001"), Decimal("1200000"), Decimal("10")),
             (Decimal("1200001"), Decimal("1600000"), Decimal("15")),
             (Decimal("1600001"), Decimal("2000000"), Decimal("20")),
-            (Decimal("2000001"), Decimal("None"), Decimal("30")),
+            (Decimal("2000001"), None, Decimal("30")),
         ]
         
         remaining = total_income
@@ -414,7 +414,7 @@ class TaxEngineTY202627:
                 break
                 
             slab_min = max(remaining, min_val if min_val != Decimal("0") else Decimal("0"))
-            slab_max = max_val if max_val != Decimal("None") else remaining + Decimal("1")
+            slab_max = max_val if max_val is not None else remaining + Decimal("1")
             
             # Calculate amount in this slab
             amount_in_slab = min(max(Decimal("0"), remaining - min_val + Decimal("1")), 
@@ -424,7 +424,7 @@ class TaxEngineTY202627:
             
             # Simpler: just apply rate to the bracket
             bracket_start = min_val if i == 0 else max(slabs[i-1][0], Decimal("1"))
-            bracket_end = max_val if max_val != Decimal("None") else Decimal("999999999999")
+            bracket_end = max_val if max_val is not None else Decimal("999999999999")
             
             if total_income > min_val:
                 taxable_in_bracket = min(remaining, bracket_end - bracket_start + Decimal("1"))
@@ -440,7 +440,7 @@ class TaxEngineTY202627:
             if remaining <= 0:
                 break
             # Amount in this slab
-            if max_val == Decimal("None"):
+            if max_val is None:
                 amount_in_slab = remaining
             else:
                 amount_in_slab = max(Decimal("0"), min(remaining, max_val - min_val + Decimal("1")))
@@ -477,7 +477,7 @@ class TaxEngineTY202627:
         total_tax = tax_before_cess + cess
         
         return TaxCalculationResult(
-            gross_total_income=total_income + total_deductions,  # Gross before deductions
+            gross_total_income=total_income,  # New regime: no deductions
             total_deductions_others=Decimal("0"),  # New regime: no deductions
             total_deductions=Decimal("0"),
             total_income=total_income,
@@ -512,14 +512,14 @@ class TaxEngineTY202627:
             (Decimal("600001"), Decimal("900000"), Decimal("10")),
             (Decimal("900001"), Decimal("1200000"), Decimal("15")),
             (Decimal("1200001"), Decimal("1500000"), Decimal("20")),
-            (Decimal("1500001"), Decimal("None"), Decimal("30")),
+            (Decimal("1500001"), None, Decimal("30")),
         ]
         
         remaining = income_after_deductions
         for min_val, max_val, rate in slabs:
             if remaining <= 0:
                 break
-            if max_val == Decimal("None"):
+            if max_val is None:
                 amount_in_slab = remaining
             else:
                 amount_in_slab = max(Decimal("0"), min(remaining, max_val - min_val + Decimal("1")))

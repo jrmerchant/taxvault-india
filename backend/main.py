@@ -5,7 +5,7 @@ TY 2026-27 Income Tax Filing Backend
 Zero cloud data leakage, zero telemetry, zero external SaaS dependencies.
 """
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Depends
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel, Field, validator
@@ -65,8 +65,8 @@ class PANCheck(BaseModel):
 class TaxCalculationRequest(BaseModel):
     """Tax calculation request."""
     gross_total_income: Decimal = Field(..., gt=0, description="Gross total income before deductions")
-    total_deductions: Decimal = Field(Default(Decimal("0")), ge=0, description="Total deductions uSec 80C, 80D, etc.")
-    regime: str = Field("new", regex="^(new|old)$", description="Tax regime: new (Sec 115ACA) or old")
+    total_deductions: Decimal = Field(default=Decimal("0"), ge=0, description="Total deductions uSec 80C, 80D, etc.")
+    regime: str = Field("new", pattern="^(new|old)$", description="Tax regime: new (Sec 115ACA) or old")
     
     @validator("gross_total_income")
     def income_must_be_positive(cls, v):
@@ -77,7 +77,7 @@ class TaxCalculationRequest(BaseModel):
 class RegimeComparisonRequest(BaseModel):
     """Regime comparison request."""
     gross_total_income: Decimal = Field(..., gt=0)
-    total_deductions: Decimal = Field(Default(Decimal("0")), ge=0)
+    total_deductions: Decimal = Field(default=Decimal("0"), ge=0)
     
 class UploadResponse(BaseModel):
     """Upload response model."""

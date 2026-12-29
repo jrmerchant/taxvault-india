@@ -69,7 +69,6 @@ class ReconciliationResult:
     def __post_init__(self):
         if self.recommendations is None:
             self.recommendations = []
-```
 
 
 @dataclass
@@ -158,10 +157,10 @@ class ReconciliationEngine:
             matching_26as = [r for r in cg_salary_26as 
                              if r.pan == ais.pan]
             
-            for 26as in matching_26as:
-                key = f"salary_{ais.pan}_{ais.section_code}_{26as.section}"
+            for rec_26as in matching_26as:
+                key = f"salary_{ais.pan}_{ais.section_code}_{rec_26as.section}"
                 
-                amount_match = self._compare_amounts(ais.amount, 26as.amount)
+                amount_match = self._compare_amounts(ais.amount, rec_26as.amount)
                 status = "resolved" if amount_match else "pending"
                 
                 disc = DiscrepancyRecord(
@@ -171,9 +170,9 @@ class ReconciliationEngine:
                     entity_type="salary",
                     entity_id=ais.pan,
                     description1=f"AIS: {ais.description} - ₹{ais.amount}",
-                    description2=f"26AS: {26as.deductee_name} - ₹{26as.amount} ({26as.section})",
+                    description2=f"26AS: {rec_26as.deductee_name} - ₹{rec_26as.amount} ({rec_26as.section})",
                     amount1=ais.amount,
-                    amount2=26as.amount,
+                    amount2=rec_26as.amount,
                     discrepancy_type="amount_mismatch" if not amount_match else "matched",
                     status=status,
                     created_at=self._iso_now(),
@@ -232,7 +231,7 @@ class ReconciliationEngine:
         """
         discrepancies = []
         
-        total_vda_buy = sum(Decimal(str(t.get("inr_value", "0"))) for t in self.vda_transactions)
+        total_vda_buy = sum((Decimal(str(t.get("inr_value", "0"))) for t in self.vda_transactions), Decimal("0"))
         total_vda_sell = sum(Decimal(str(t.get("inr_value", "0"))) for t in self.vda_transactions 
                             if t.get("trade_type") == "sell")
         
@@ -319,12 +318,12 @@ class ReconciliationEngine:
         self.reconcile_vda()
         
         # Compute summaries
-        total_ais = sum(r.amount for r in self.ais_records)
-        total_26as = sum(r.amount for r in self.form26as_records)
+        total_ais = sum((r.amount for r in self.ais_records), Decimal("0"))
+        total_26as = sum((r.amount for r in self.form26as_records), Decimal("0"))
         
         # Bank amounts (from bank records)
-        total_bank = sum(r.amount for r in self.bank_records if r.transaction_type == "CREDIT")
-        total_vda = sum(Decimal(str(t.get("inr_value", "0"))) for t in self.vda_transactions)
+        total_bank = sum((r.amount for r in self.bank_records if r.transaction_type == "CREDIT"), Decimal("0"))
+        total_vda = sum((Decimal(str(t.get("inr_value", "0"))) for t in self.vda_transactions), Decimal("0"))
         
         # Discrepancy counts by status
         resolved = [d for d in self.discrepancies if d.status == "resolved"]
@@ -337,12 +336,9 @@ class ReconciliationEngine:
         total_disc_amount = sum(disc_amounts) if disc_amounts else Decimal("0")
         
         # Per-type discrepancies
-        salary_disc = sum(abs(d.amount1 - d.amount2) for d in self.discrepancies 
-                         if d.entity_type == "salary" and d.discrepancy_type == "amount_mismatch")
-        cg_disc = sum(abs(d.amount1 - d.amount2) for d in self.discrepancies 
-                      if d.entity_type == "capital_gains" and d.discrepancy_type == "amount_mismatch")
-        vda_disc = sum(abs(d.amount1 - d.amount2) for d in self.discrepancies 
-                       if d.entity_type == "vda" and d.discrepancy_type == "tds_mismatch")
+        salary_disc = sum((abs(d.amount1 - d.amount2) for d in self.discrepancies if d.entity_type == "salary" and d.discrepancy_type == "amount_mismatch"), Decimal("0"))
+        cg_disc = sum((abs(d.amount1 - d.amount2) for d in self.discrepancies if d.entity_type == "capital_gains" and d.discrepancy_type == "amount_mismatch"), Decimal("0"))
+        vda_disc = sum((abs(d.amount1 - d.amount2) for d in self.discrepancies if d.entity_type == "vda" and d.discrepancy_type == "tds_mismatch"), Decimal("0"))
         
         # Recommendations
         recommendations = self._generate_recommendations()
@@ -357,7 +353,7 @@ class ReconciliationEngine:
             pending_discrepancies=len(pending),
             ignored_discrepancies=len(ignored),
             total_discrepancy_amount=round_to_rupee(total_disc_amount),
-            resolved_amount=round_to_rupee(sum(abs(d.resolved_amount) for d in resolved)),
+            resolved_amount=round_to_rupee(sum((abs(d.resolved_amount) for d in resolved), Decimal("0"))),
             salary_discrepancies=round_to_rupee(salary_disc),
             cg_discrepancies=round_to_rupee(cg_disc),
             vda_discrepancies=round_to_rupee(vda_disc),

@@ -10,7 +10,7 @@ echo "===================================="
 # ------- Detect Platform -------
 UNAME=$(uname -s)
 if [[ "$UNAME" == "Darwin" ]]; then
-    echo "� macOS detected"
+    echo "🍎 macOS detected"
     IS_MAC=true
 elif [[ "$UNAME" == "Linux" ]]; then
     echo "🐧 Linux detected"
@@ -20,14 +20,14 @@ else
     exit 1
 fi
 
-# ------- Install Python -------
-echo "🔧 Installing Python dependencies..."
-python3 -version 2>/dev/null || {
+# ------- Check Python -------
+echo "🔧 Checking Python..."
+if ! python3 --version >/dev/null 2>&1; then
     echo "❌ Python 3.12+ not found"
     if [[ "$IS_MAC" == "true" ]]; then
         brew install python@3.12 2>&1 | tail -5
     fi
-}
+fi
 python3 --version
 
 # ------- Create venv -------
@@ -44,10 +44,9 @@ pip install -r requirements.txt 2>&1 | tail -5
 
 # ------- Initialize SQLite -------
 echo "🗄️ Initializing SQLite database..."
-python3 - << 'PYEOF'
+PYTHONPATH="$PWD/backend" python3 - << 'PYEOF'
 from database import init_db
 init_db()
-print("✅ Database initialized: tax_vault.db")
 PYEOF
 
 # ------- Install Node.js deps -------
@@ -62,8 +61,7 @@ echo "===================================="
 echo "✅ TaxVault India is ready!"
 echo ""
 echo "📦 Next steps:"
-echo "   1. Review ty_2026_27.json tax slabs"
+echo "   1. Review backend/rules/ty_2026_27.py tax slabs"
 echo "   2. Run: ./start.sh"
-echo "   3. Open: http://localhost:3000"
-echo "   4. Try: /sample_data suite"
+echo "   3. Open: http://localhost:8000/docs (API)"
 echo ""

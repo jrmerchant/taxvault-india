@@ -8,3 +8,4 @@ pandas
 openpyxl
 pillow
 reportlab
+python-multipart

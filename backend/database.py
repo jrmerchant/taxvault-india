@@ -261,3 +261,10 @@ def get_db() -> TaxVaultDB:
     if db_instance is None:
         db_instance = TaxVaultDB()
     return db_instance
+
+
+# ------- Database Initialization -------
+def init_db():
+    """Initialize the database schema (called automatically on TaxVaultDB creation)."""
+    db = TaxVaultDB()
+    print(f"✅ Database initialized: {db.db_path}")
