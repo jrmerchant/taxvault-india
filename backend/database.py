@@ -246,6 +246,49 @@ CREATE INDEX IF NOT EXISTS idx_taxcomp_taxpayer ON tax_computation(taxpayer_id);
             }
         return None
 
+
+    def insert_salary(self, taxpayer_id: int, payer_name: str, gross_salary: Decimal,
+                      taxable_salary: Decimal, total_tds: Decimal, source_year: str = "2026-27") -> int:
+        cur = self.conn.execute(
+            """INSERT INTO salary_income (taxpayer_id, payer_name, gross_salary, taxable_salary, total_tds, source_year)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (taxpayer_id, payer_name, str(gross_salary), str(taxable_salary), str(total_tds), source_year),
+        )
+        self.conn.commit()
+        return cur.lastrowid
+
+    def insert_other_income(self, taxpayer_id: int, source_name: str, gross_amount: Decimal,
+                            taxable_amount: Decimal, tds_deducted: Decimal = Decimal("0"),
+                            tds_section: str = "", source_year: str = "2026-27") -> int:
+        cur = self.conn.execute(
+            """INSERT INTO other_income (taxpayer_id, source_name, gross_amount, taxable_amount, tds_deducted, tds_section, source_year)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (taxpayer_id, source_name, str(gross_amount), str(taxable_amount), str(tds_deducted), tds_section, source_year),
+        )
+        self.conn.commit()
+        return cur.lastrowid
+
+    def insert_vda_transaction(self, taxpayer_id: int, exchange_name: str, coin_type: str,
+                               trade_type: str, quantity: Decimal, inr_value: Decimal,
+                               tds_deducted: Decimal = Decimal("0")) -> int:
+        cur = self.conn.execute(
+            """INSERT INTO vda_transactions (taxpayer_id, exchange_name, coin_type, trade_type, quantity, inr_value, tds_deducted)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (taxpayer_id, exchange_name, coin_type, trade_type, str(quantity), str(inr_value), str(tds_deducted)),
+        )
+        self.conn.commit()
+        return cur.lastrowid
+
+    def insert_deduction(self, taxpayer_id: int, section_code: str, gross_amount: Decimal,
+                         amount_claimed: Decimal, investment_type: str = "", year_of_deduction: str = "2026-27") -> int:
+        cur = self.conn.execute(
+            """INSERT INTO deductions (taxpayer_id, section_code, gross_amount, amount_claimed, investment_type, year_of_deduction)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (taxpayer_id, section_code, str(gross_amount), str(amount_claimed), investment_type, year_of_deduction),
+        )
+        self.conn.commit()
+        return cur.lastrowid
+
     def close(self):
         """Close database connection."""
         self.conn.close()

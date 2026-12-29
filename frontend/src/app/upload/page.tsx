@@ -5,6 +5,7 @@ import { useState } from "react";
 export default function UploadPage() {
   const [file, setFile] = useState<File | null>(null);
   const [pan, setPan] = useState("");
+  const [dob, setDob] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -20,6 +21,7 @@ export default function UploadPage() {
       const form = new FormData();
       form.append("file", file);
       if (pan.trim()) form.append("pan", pan.trim().toUpperCase());
+      if (dob.trim()) form.append("dob", dob.trim());
 
       const res = await fetch("/api/documents/upload", { method: "POST", body: form });
       const data = await res.json();
@@ -36,7 +38,7 @@ export default function UploadPage() {
     <div className="max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6">
       <h1 className="text-xl font-semibold">Upload Tax Document</h1>
       <p className="text-sm text-slate-600">
-        Supported: Form 16 PDF, AIS JSON, Form 26AS, Bank CSV/XLSX, Crypto CSV, Deductions JSON.
+        Supported: Form 16 PDF, Salary Slip PDF/CSV, AIS JSON, Form 26AS, Bank CSV/XLSX, Crypto CSV, Deductions JSON.
       </p>
 
       <form onSubmit={onSubmit} className="space-y-4">
@@ -58,6 +60,17 @@ export default function UploadPage() {
             onChange={(e) => setPan(e.target.value)}
             placeholder="ABCDE1234F"
             className="w-full rounded border border-slate-300 px-3 py-2 text-sm uppercase"
+            maxLength={10}
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">DOB (optional, DDMMYYYY for locked Form 16 / 26AS PDFs)</label>
+          <input
+            type="text"
+            value={dob}
+            onChange={(e) => setDob(e.target.value)}
+            placeholder="25121990"
+            className="w-full rounded border border-slate-300 px-3 py-2 text-sm"
             maxLength={10}
           />
         </div>

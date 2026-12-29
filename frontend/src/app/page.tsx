@@ -43,6 +43,13 @@ export default function DashboardPage() {
   const [calcError, setCalcError] = useState<string | null>(null);
 
   const [reconcileResult, setReconcileResult] = useState<Record<string, unknown> | null>(null);
+  const [inv80c, setInv80c] = useState("100000");
+  const [tuition1, setTuition1] = useState("40000");
+  const [tuition2, setTuition2] = useState("25000");
+  const [sec80dSelf, setSec80dSelf] = useState("15000");
+  const [sec80dParents, setSec80dParents] = useState("25000");
+  const [eduAllowance, setEduAllowance] = useState("0");
+  const [dedSummary, setDedSummary] = useState<{ total_eligible_deductions: string; warnings: string[] } | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -105,6 +112,29 @@ export default function DashboardPage() {
       setCompareResult(cmpData);
     } catch (err) {
       setCalcError(err instanceof Error ? err.message : "Request failed");
+    }
+  }
+
+  async function computeDeductions(e: React.FormEvent) {
+    e.preventDefault();
+    const fees = [Number(tuition1), Number(tuition2)].filter((n) => n > 0);
+    const res = await fetch("/api/deductions/calculate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        section_80c_investments: Number(inv80c),
+        child_tuition_fees: fees,
+        section_80d_self: Number(sec80dSelf),
+        section_80d_parents: Number(sec80dParents),
+        self_senior: Number(age) >= 60,
+        children_education_allowance_received: Number(eduAllowance),
+        num_children: fees.length,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setDedSummary(data);
+      setDeductions(data.total_eligible_deductions);
     }
   }
 
@@ -254,6 +284,50 @@ export default function DashboardPage() {
               </button>
             </form>
             {panResult && <p className="mt-2 text-sm text-slate-700">{panResult}</p>}
+          </section>
+
+          <section className="rounded-lg border border-slate-200 bg-white p-5">
+            <h2 className="mb-1 text-base font-semibold">Old Regime Deductions Helper</h2>
+            <p className="mb-3 text-xs text-slate-600">
+              Enforces ₹1.5L 80C cap (max 2 children tuition), 80D caps, and Sec 10(14) allowance.
+            </p>
+            <form onSubmit={computeDeductions} className="grid grid-cols-2 gap-2.5 text-xs">
+              <label>
+                80C Investments (₹)
+                <input type="number" min={0} value={inv80c} onChange={(e) => setInv80c(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5" />
+              </label>
+              <label>
+                Child 1 Tuition (₹)
+                <input type="number" min={0} value={tuition1} onChange={(e) => setTuition1(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5" />
+              </label>
+              <label>
+                Child 2 Tuition (₹)
+                <input type="number" min={0} value={tuition2} onChange={(e) => setTuition2(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5" />
+              </label>
+              <label>
+                Edu Allowance (₹/yr)
+                <input type="number" min={0} value={eduAllowance} onChange={(e) => setEduAllowance(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5" />
+              </label>
+              <label>
+                80D Self/Family (₹)
+                <input type="number" min={0} value={sec80dSelf} onChange={(e) => setSec80dSelf(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5" />
+              </label>
+              <label>
+                80D Parents (₹)
+                <input type="number" min={0} value={sec80dParents} onChange={(e) => setSec80dParents(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5" />
+              </label>
+              <button type="submit" className="col-span-2 mt-1 rounded border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50">
+                Apply Eligible Deductions to Calculator
+              </button>
+            </form>
+            {dedSummary && (
+              <div className="mt-2.5 space-y-1 rounded bg-slate-50 p-2.5 text-xs">
+                <div className="font-semibold">Eligible Old Regime Total: ₹{dedSummary.total_eligible_deductions}</div>
+                {dedSummary.warnings.map((w, i) => (
+                  <p key={i} className="text-amber-700">{w}</p>
+                ))}
+              </div>
+            )}
           </section>
 
           <section className="rounded-lg border border-slate-200 bg-white p-5">

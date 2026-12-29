@@ -69,6 +69,11 @@ class TaxCalculationRequest(BaseModel):
     regime: str = Field("new", pattern="^(new|old)$", description="Tax regime: new (Sec 115BAC) or old")
     is_salaried: bool = Field(default=False, description="Apply standard deduction (₹75k new / ₹50k old) for salaried/pensioners")
     age: int = Field(default=30, ge=0, le=120, description="Taxpayer age (affects Old Regime slabs: <60, 60-79, 80+)")
+    stcg_111a: Decimal = Field(default=Decimal("0"), ge=0, description="Listed equity STCG u/s 111A (20%)")
+    ltcg_112a: Decimal = Field(default=Decimal("0"), ge=0, description="Listed equity LTCG u/s 112A (12.5% above ₹1.25L)")
+    vda_income: Decimal = Field(default=Decimal("0"), ge=0, description="Net crypto/VDA gain u/s 115BBH (30% flat)")
+    tds_paid: Decimal = Field(default=Decimal("0"), ge=0, description="Total TDS/TCS credits (Form 16 / 26AS / AIS)")
+    advance_tax_paid: Decimal = Field(default=Decimal("0"), ge=0, description="Advance tax + Self-assessment tax already paid")
 
     @validator("gross_total_income")
     def income_must_be_positive(cls, v):
@@ -89,6 +94,8 @@ class UploadResponse(BaseModel):
     document_type: str
     records_found: int
     pan_detected: Optional[str] = None
+    warnings: Optional[List[str]] = None
+    parsed_summary: Optional[Dict[str, Any]] = None
 
 # ------- Startup & Lifecycle -------
 
@@ -122,19 +129,41 @@ async def health_check():
 
 @app.get("/api/rules/sync", tags=["Rules"])
 async def sync_rules(db: TaxVaultDB = Depends(get_db_dependency)):
-    """Sync / reload tax rules from JSON."""
-    # In production, check for updates from GitHub/Marketplace
-    # For now: return currently loaded rules
+    """Return active local tax rules and SHA-256 provenance (zero outbound calls)."""
+    from rules.updater import load_active_rules
+    active = load_active_rules()
+    rules = active["rules"]
     return {
         "status": "synced",
-        "tax_year": "2026-27",
-        "finance_act": "2026",
-        "income_tax_act": "2025",
-        "new_regime_slabs": len(TAX_RULES_2026_27["taxSlabs"]["newRegime"]["slabs"]),
-        "old_regime_slabs": len(TAX_RULES_2026_27["taxSlabs"]["oldRegime"]["slabs"]),
+        "source": active["source"],
+        "sha256": active["sha256"],
+        "tax_year": rules.get("taxYear", "2026-27"),
+        "finance_act": rules.get("financeAct", "2026"),
+        "income_tax_act": rules.get("incomeTaxAct", "2025"),
+        "new_regime_slabs": len(rules["taxSlabs"]["newRegime"]["slabs"]),
+        "old_regime_slabs": len(rules["taxSlabs"]["oldRegime"]["slabs"]),
         "CII": f"{CII_DATA['baseYear']}/{CII_DATA['baseIndex']} → {CII_DATA['currentYear']}/{CII_DATA['currentIndex']}",
-        "sections_80C_limit": TAX_RULES_2026_27["sections"]["80C"]["limit"],
+        "sections_80C_limit": rules["sections"]["80C"]["limit"],
     }
+
+@app.post("/api/rules/import", tags=["Rules"])
+async def import_rules(file: UploadFile = File(...), expected_sha256: Optional[str] = Form(None)):
+    """Manually import a local tax rules JSON file (validated + optional SHA-256 check)."""
+    from rules.updater import import_rules_json
+    try:
+        raw = await file.read()
+        return import_rules_json(raw, expected_sha256=expected_sha256)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid rules pack: {e}")
+
+@app.post("/api/rules/check-update", tags=["Rules"])
+async def check_rules_update(manifest_url: Optional[str] = Form(None)):
+    """Opt-in anonymous HTTPS pull of a static rules manifest (no user data sent)."""
+    from rules.updater import check_remote_manifest
+    try:
+        return check_remote_manifest(manifest_url=manifest_url)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Rules update check failed: {e}")
 
 # ------- PAN Validation -------
 
@@ -169,13 +198,26 @@ async def calculate_tax(
         # Get tax engine
         engine = get_tax_engine(regime=request.regime)
         
-        # Compute tax
+        # Compute normal slab tax
         result = engine.compute_tax(
             total_gross_income=request.gross_total_income,
             total_deductions=request.total_deductions,
             is_salaried=request.is_salaried,
             age=request.age,
         )
+
+        # Special-rate taxes (STCG u/s 111A 20%, LTCG u/s 112A 12.5% above ₹1.25L, VDA u/s 115BBH 30%)
+        stcg_tax = round_to_rupee(request.stcg_111a * Decimal("0.20"))
+        ltcg_taxable = max(request.ltcg_112a - Decimal("125000"), Decimal("0"))
+        ltcg_tax = round_to_rupee(ltcg_taxable * Decimal("0.125"))
+        vda_tax = round_to_rupee(request.vda_income * Decimal("0.30"))
+        special_base = stcg_tax + ltcg_tax + vda_tax
+        special_total = round_to_rupee(special_base * Decimal("1.04"))
+
+        grand_total = round_to_rupee(result.total_tax_payable + special_total)
+        credits = round_to_rupee(request.tds_paid + request.advance_tax_paid)
+        balance_due = round_to_rupee(max(grand_total - credits, Decimal("0")))
+        refund_due = round_to_rupee(max(credits - grand_total, Decimal("0")))
         
         # Audit log
         db.log_operation(
@@ -210,6 +252,14 @@ async def calculate_tax(
                 "rebate_u87a": str(result.rebate_u87a),
                 "net_tax_after_rebate": str(result.net_tax_after_rebate),
                 "effective_tax_rate": str(result.effective_tax_rate),
+                "stcg_111a_tax": str(stcg_tax),
+                "ltcg_112a_tax": str(ltcg_tax),
+                "vda_115bbh_tax": str(vda_tax),
+                "special_rate_tax_with_cess": str(special_total),
+                "grand_total_tax": str(grand_total),
+                "total_tax_credits": str(credits),
+                "balance_tax_payable": str(balance_due),
+                "refund_due": str(refund_due),
             },
             "regime_comparison": result.__dict__ if hasattr(result, '__dict__') else {},
         }
@@ -260,12 +310,42 @@ async def compare_regimes(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Regime comparison error: {e}")
 
+
+class DeductionsRequest(BaseModel):
+    """Old Regime statutory deduction & exemption calculation request."""
+    section_80c_investments: Decimal = Field(default=Decimal("0"), ge=0)
+    child_tuition_fees: List[Decimal] = Field(default_factory=list, description="Per-child full-time tuition fees in India (max 2 eligible u/s 80C)")
+    section_80d_self: Decimal = Field(default=Decimal("0"), ge=0)
+    section_80d_parents: Decimal = Field(default=Decimal("0"), ge=0)
+    self_senior: bool = Field(default=False)
+    parents_senior: bool = Field(default=False)
+    children_education_allowance_received: Decimal = Field(default=Decimal("0"), ge=0)
+    hostel_allowance_received: Decimal = Field(default=Decimal("0"), ge=0)
+    num_children: int = Field(default=0, ge=0, le=10)
+    nps_80ccd_1b: Decimal = Field(default=Decimal("0"), ge=0)
+    employer_nps_80ccd_2: Decimal = Field(default=Decimal("0"), ge=0)
+    basic_salary: Decimal = Field(default=Decimal("0"), ge=0)
+    is_govt_employee: bool = Field(default=False)
+    home_loan_interest_24b: Decimal = Field(default=Decimal("0"), ge=0)
+    savings_interest: Decimal = Field(default=Decimal("0"), ge=0)
+    hra_received: Decimal = Field(default=Decimal("0"), ge=0)
+    rent_paid: Decimal = Field(default=Decimal("0"), ge=0)
+    is_metro: bool = Field(default=True)
+    other_deductions: Decimal = Field(default=Decimal("0"), ge=0)
+
+@app.post("/api/deductions/calculate", tags=["Tax Engine"])
+async def calculate_deductions_endpoint(request: DeductionsRequest):
+    """Validate and cap Old Regime deductions (80C + child tuition fees, 80D, Sec 10(14))."""
+    from engine.deductions import calculate_deductions
+    return {"status": "success", **calculate_deductions(**request.dict())}
+
 # ------- Document Upload & Parsing -------
 
 @app.post("/api/documents/upload", response_model=UploadResponse, tags=["Document Parsing"])
 async def upload_document(
     file: UploadFile = File(...),
     pan: Optional[str] = Form(None),
+    dob: Optional[str] = Form(None),
     db: TaxVaultDB = Depends(get_db_dependency),
 ):
     """
@@ -312,7 +392,7 @@ async def upload_document(
         elif file_format == "pdf":
             # Try to unlock PDF with PAN
             if detected_pan:
-                unlocked_text = unlock_pdf_with_pan(str(tmp_path), detected_pan)
+                unlocked_text = unlock_pdf_with_pan(str(tmp_path), detected_pan, dob=dob)
                 if unlocked_text:
                     # Try to extract PAN from unlocked text
                     import re
@@ -333,7 +413,7 @@ async def upload_document(
             except Exception as e:
                 # Try PDF unlock
                 if detected_pan:
-                    unlocked = unlock_pdf_with_pan(str(tmp_path), detected_pan)
+                    unlocked = unlock_pdf_with_pan(str(tmp_path), detected_pan, dob=dob)
                     if unlocked:
                         parsed_data = parse_form_16(str(tmp_path))
                         records_found = parsed_data.get("records_found", 0)
@@ -358,9 +438,17 @@ async def upload_document(
             except Exception as e:
                 raise HTTPException(status_code=400, detail=f"26AS parsing error: {str(e)[:100]}")
         
+        elif doc_type == "salary_slip":
+            from parsers.tax_docs import parse_salary_slip
+            try:
+                parsed_data = parse_salary_slip(str(tmp_path))
+                records_found = parsed_data.get("records_found", 0)
+            except Exception as e:
+                raise HTTPException(status_code=400, detail=f"Salary slip parsing error: {str(e)[:100]}")
+
         elif doc_type == "bank_statement":
             # Parse bank statement
-            from parsers.bank_statements import parse_bank_statement
+            from parsers.tax_docs import parse_bank_statement
             try:
                 parsed_data = parse_bank_statement(str(tmp_path))
                 records_found = parsed_data.get("records_found", 0)
@@ -369,7 +457,7 @@ async def upload_document(
         
         elif doc_type == "crypto":
             # Parse crypto/VDA
-            from parsers.crypto_vda import parse_crypto_csv
+            from parsers.tax_docs import parse_crypto_csv
             try:
                 parsed_data = parse_crypto_csv(str(tmp_path))
                 records_found = parsed_data.get("records_found", 0)
@@ -378,17 +466,43 @@ async def upload_document(
         
         elif doc_type == "deductions":
             # Parse deductions JSON
-            from parsers.deductions_biz import parse_deductions_json
+            from parsers.tax_docs import parse_deductions_json
             try:
                 parsed_data = parse_deductions_json(str(tmp_path))
                 records_found = parsed_data.get("records_found", 0)
             except Exception as e:
                 raise HTTPException(status_code=400, detail=f"Deductions parsing error: {str(e)[:100]}")
         
+        elif doc_type == "itd_prefill":
+            from parsers.tax_docs import parse_itd_prefill
+            try:
+                parsed_data = parse_itd_prefill(str(tmp_path))
+                records_found = parsed_data.get("records_found", 1)
+                if not detected_pan and parsed_data.get("pan"):
+                    detected_pan = parsed_data["pan"]
+            except Exception as e:
+                raise HTTPException(status_code=400, detail=f"ITD Pre-fill parsing error: {str(e)[:100]}")
+
+        elif doc_type == "tis":
+            from parsers.tax_docs import parse_ais_json
+            try:
+                parsed_data = parse_ais_json(str(tmp_path))
+                records_found = parsed_data.get("records_found", 0)
+            except Exception as e:
+                raise HTTPException(status_code=400, detail=f"TIS parsing error: {str(e)[:100]}")
+
+        elif doc_type == "broker_cg":
+            from parsers.tax_docs import parse_broker_cg_csv
+            try:
+                parsed_data = parse_broker_cg_csv(str(tmp_path))
+                records_found = parsed_data.get("records_found", 0)
+            except Exception as e:
+                raise HTTPException(status_code=400, detail=f"Broker CG parsing error: {str(e)[:100]}")
+
         else:
             raise HTTPException(
-                status_code=400, 
-                detail=f"Unable to detect document type. Got: {doc_type}. Try: Form 16 PDF, AIS JSON, 26AS, Bank CSV/XLSX, Crypto CSV, Deductions JSON"
+                status_code=400,
+                detail=f"Unable to detect document type. Got: {doc_type}. Try: Form 16 PDF, Salary Slip PDF/CSV, AIS/TIS/Pre-fill JSON, 26AS, Bank CSV/XLSX, Broker CG CSV, Crypto CSV, Deductions JSON"
             )
         
         # If PAN detected, persist to database
@@ -400,17 +514,33 @@ async def upload_document(
                 )
                 
                 # Store parsed records depending on type
-                if doc_type == "salary" or parsed_data.get("head") == "Salary":
-                    # Store salary income
+                if doc_type in ("form16", "salary_slip") or parsed_data.get("head") == "Salary":
                     gross = Decimal(str(parsed_data.get("gross_salary", "0")))
                     tds = Decimal(str(parsed_data.get("tds_deducted", "0")))
-                    db.upsert_salary(
+                    db.insert_salary(
                         taxpayer_id=taxpayer_id,
-                        payer_name=parsed_data.get("payer_name", ""),
+                        payer_name=parsed_data.get("employer_name") or parsed_data.get("payer_name", doc_type),
                         gross_salary=gross,
-                        taxable_salary=gross - tds,
+                        taxable_salary=max(gross - tds, Decimal("0")),
                         total_tds=tds,
                         source_year="2026-27",
+                    )
+                elif doc_type in ("ais", "tis", "26as", "itd_prefill"):
+                    db.log_operation(
+                        operation_type=f"{doc_type}_upload",
+                        entity_type="tax_statement",
+                        entity_id=detected_pan,
+                        input_data={"records_found": records_found},
+                    )
+                elif doc_type == "broker_cg":
+                    db.log_operation(
+                        operation_type="broker_cg_upload",
+                        entity_type="capital_gains",
+                        entity_id=detected_pan,
+                        input_data={
+                            "stcg_total": parsed_data.get("stcg_total", "0"),
+                            "ltcg_total": parsed_data.get("ltcg_total", "0"),
+                        },
                     )
                     
                 elif doc_type == "crypto":
@@ -440,11 +570,14 @@ async def upload_document(
             except Exception as e:
                 print(f"⚠️ DB persistence error: {e}")
         
+        warnings = [parsed_data["dedup_warning"]] if isinstance(parsed_data, dict) and parsed_data.get("dedup_warning") else None
         return UploadResponse(
             message=f"✅ Document parsed successfully: {doc_type}",
             document_type=doc_type,
             records_found=records_found,
             pan_detected=detected_pan,
+            warnings=warnings,
+            parsed_summary=parsed_data if doc_type in ("salary_slip", "broker_cg") else None,
         )
 
 # ------- ITR Export -------

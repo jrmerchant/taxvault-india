@@ -712,3 +712,146 @@ __all__ = [
     "classify_bank_transaction",
     "round_to_rupee",
 ]
+
+
+def parse_salary_slip(file_path: str) -> Dict[str, Any]:
+    """
+    Parse monthly salary slip (PDF or CSV).
+    Extracts Basic, HRA, Special Allowance, PF, Professional Tax, TDS,
+    Children Education Allowance, Hostel Allowance, and Gross Salary.
+    Flags Form 16 de-duplication warning so income/TDS is never double-counted.
+    """
+    import re
+    import csv
+
+    ext = Path(file_path).suffix.lower()
+    fields = {
+        "gross_salary": Decimal("0"),
+        "basic": Decimal("0"),
+        "hra": Decimal("0"),
+        "special_allowance": Decimal("0"),
+        "children_education_allowance": Decimal("0"),
+        "hostel_allowance": Decimal("0"),
+        "epf_employee": Decimal("0"),
+        "professional_tax": Decimal("0"),
+        "tds_deducted": Decimal("0"),
+    }
+
+    def _to_dec(val: Any) -> Decimal:
+        cleaned = re.sub(r"[^0-9.]", "", str(val or ""))
+        if not cleaned:
+            return Decimal("0")
+        try:
+            return Decimal(cleaned)
+        except Exception:
+            return Decimal("0")
+
+    label_patterns = {
+        "basic": r"basic(?:\s+salary|\s+pay)?\s*[:\-]?\s*[₹rs.]*\s*([\d,]+(?:\.\d{1,2})?)",
+        "hra": r"(?:hra|house\s+rent\s+allowance)\s*[:\-]?\s*[₹rs.]*\s*([\d,]+(?:\.\d{1,2})?)",
+        "special_allowance": r"special\s+allowance\s*[:\-]?\s*[₹rs.]*\s*([\d,]+(?:\.\d{1,2})?)",
+        "children_education_allowance": r"child(?:ren)?\s+education\s+allowance\s*[:\-]?\s*[₹rs.]*\s*([\d,]+(?:\.\d{1,2})?)",
+        "hostel_allowance": r"hostel\s+allowance\s*[:\-]?\s*[₹rs.]*\s*([\d,]+(?:\.\d{1,2})?)",
+        "epf_employee": r"(?:epf|pf|provident\s+fund)\s*[:\-]?\s*[₹rs.]*\s*([\d,]+(?:\.\d{1,2})?)",
+        "professional_tax": r"(?:professional\s+tax|prof\.?\s*tax|\bpt\b)\s*[:\-]?\s*[₹rs.]*\s*([\d,]+(?:\.\d{1,2})?)",
+        "tds_deducted": r"(?:tds|income\s+tax)\s*[:\-]?\s*[₹rs.]*\s*([\d,]+(?:\.\d{1,2})?)",
+        "gross_salary": r"gross\s+(?:salary|earnings|pay)\s*[:\-]?\s*[₹rs.]*\s*([\d,]+(?:\.\d{1,2})?)",
+    }
+
+    records_found = 0
+    if ext == ".csv":
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                records_found += 1
+                low = {str(k).strip().lower(): v for k, v in row.items() if k}
+                for key in list(fields.keys()):
+                    for col, val in low.items():
+                        if key in col or (key == "epf_employee" and col in ("pf", "epf")) or (key == "professional_tax" and col == "pt") or (key == "tds_deducted" and col == "tds") or (key == "gross_salary" and "gross" in col):
+                            fields[key] += _to_dec(val)
+    elif ext == ".pdf":
+        text = ""
+        try:
+            import pdfplumber
+            with pdfplumber.open(file_path) as pdf:
+                text = "\n".join((page.extract_text() or "") for page in pdf.pages)
+        except Exception:
+            import fitz
+            with fitz.open(file_path) as doc:
+                text = "\n".join(page.get_text() for page in doc)
+        text_low = text.lower()
+        for key, pat in label_patterns.items():
+            m = re.search(pat, text_low)
+            if m:
+                fields[key] = _to_dec(m.group(1))
+                records_found += 1
+
+    if fields["gross_salary"] == 0:
+        fields["gross_salary"] = (
+            fields["basic"]
+            + fields["hra"]
+            + fields["special_allowance"]
+            + fields["children_education_allowance"]
+            + fields["hostel_allowance"]
+        )
+
+    return {
+        "document_type": "salary_slip",
+        "head": "Salary",
+        "records_found": max(records_found, 1 if fields["gross_salary"] > 0 else 0),
+        **{k: str(v) for k, v in fields.items()},
+        "dedup_warning": (
+            "Salary slips are for monthly verification/HRA/allowances only. "
+            "Do NOT double-count gross salary or TDS if Form 16 is also uploaded."
+        ),
+    }
+
+
+def parse_broker_cg_csv(file_path: str) -> Dict[str, Any]:
+    """
+    Parse broker capital gains / P&L CSV (Zerodha, Groww, Upstox style).
+    Sums STCG and LTCG from columns like symbol/isin, buy/sell, profit/pnl/gain, holding/term.
+    """
+    import csv
+    import re
+
+    def _to_dec(val: Any) -> Decimal:
+        cleaned = re.sub(r"[^0-9.\-]", "", str(val or ""))
+        if not cleaned or cleaned in ("-", "."):
+            return Decimal("0")
+        try:
+            return Decimal(cleaned)
+        except Exception:
+            return Decimal("0")
+
+    rows = []
+    stcg = Decimal("0")
+    ltcg = Decimal("0")
+    with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            low = {str(k).strip().lower(): v for k, v in row.items() if k}
+            gain = Decimal("0")
+            for k in ("profit", "realized p&l", "realised p&l", "pnl", "gain", "net gain", "capital gain"):
+                if k in low:
+                    gain = _to_dec(low[k])
+                    break
+            else:
+                buy = next((_to_dec(low[k]) for k in low if "buy" in k and "val" in k), Decimal("0"))
+                sell = next((_to_dec(low[k]) for k in low if "sell" in k and "val" in k), Decimal("0"))
+                if buy or sell:
+                    gain = sell - buy
+
+            term_txt = " ".join(str(low[k]).lower() for k in low if any(t in k for t in ("term", "type", "holding")))
+            if "long" in term_txt or "ltcg" in term_txt:
+                ltcg += gain
+            else:
+                stcg += gain
+            rows.append(low)
+
+    return {
+        "document_type": "broker_cg",
+        "records_found": len(rows),
+        "stcg_total": str(stcg),
+        "ltcg_total": str(ltcg),
+    }

@@ -17,7 +17,7 @@ XLS_EXT = ".xls"
 JSON_EXT = ".json"
 
 # ------- Password Unlocker -------
-def unlock_pdf_with_pan(pdf_path: str, pan: str) -> Optional[bytes]:
+def unlock_pdf_with_pan(pdf_path: str, pan: str, dob: Optional[str] = None) -> Optional[bytes]:
     """
     Auto-unlock PDF using PAN + DOB pattern.
     Password format: pan_lowercase + DDMMYYYY (e.g., "aaaab1111a25121990")
@@ -37,13 +37,21 @@ def unlock_pdf_with_pan(pdf_path: str, pan: str) -> Optional[bytes]:
         
         pan_clean = pan.lower().strip()
         
-        # Try multiple password patterns
-        passwords = [
-            f"{pan_clean}",  # Just PAN lowercase
-            f"{pan_clean}01011990",  # PAN + fixed DOB
-            f"{pan_clean}25121990",  # PAN + 25Dec1990 (common)
-            f"{pan_clean}01012000",  # PAN + 01Jan2000
-        ]
+        # Build password candidates: real DOB first (DDMMYYYY or YYYY-MM-DD), then fallbacks
+        passwords: List[str] = []
+        if dob:
+            digits = "".join(ch for ch in dob if ch.isdigit())
+            if len(digits) == 8:
+                # Accept YYYYMMDD -> convert to DDMMYYYY as well
+                if dob.strip()[:4].isdigit() and "-" in dob:
+                    ddmmyyyy = f"{digits[6:8]}{digits[4:6]}{digits[0:4]}"
+                    passwords.append(f"{pan_clean}{ddmmyyyy}")
+                else:
+                    passwords.append(f"{pan_clean}{digits}")
+        passwords.extend([
+            f"{pan_clean}",
+            f"{pan_clean.upper()}",
+        ])
         
         pdf_file = Path(pdf_path)
         if not pdf_file.exists():
@@ -127,6 +135,8 @@ def detect_document_type(file_path: str, content_hint: str = "") -> str:
                         return "26as"
         except Exception:
             pass
+        if any(k in text_hint for k in ["salary_slip", "salary slip", "payslip", "pay_slip", "pay slip"]):
+            return "salary_slip"
         if "form16" in text_hint or "form 16" in text_hint or "form_16" in text_hint:
             return "form16"
         if "26as" in text_hint:
@@ -142,6 +152,8 @@ def detect_document_type(file_path: str, content_hint: str = "") -> str:
             raw = json.dumps(data).lower()
         except Exception:
             pass
+        if "prefill" in text_hint or "pre-fill" in text_hint or "personalinfo" in raw or "formitd" in raw:
+            return "itd_prefill"
         if "ais" in text_hint or "annualinformation" in text_hint or "annualinformation" in raw or "ais_" in raw:
             return "ais"
         if "deduction" in text_hint or any(k in raw for k in ["80c", "80d", "section80"]):
@@ -159,6 +171,14 @@ def detect_document_type(file_path: str, content_hint: str = "") -> str:
             columns = " ".join(str(c).lower() for c in df.columns)
         except Exception:
             pass
+        if any(k in text_hint for k in ["salary_slip", "salary slip", "payslip", "pay_slip", "pay slip"]) or (
+            "basic" in columns and ("hra" in columns or "tds" in columns or "pf" in columns)
+        ):
+            return "salary_slip"
+        if any(k in text_hint for k in ["zerodha", "groww", "upstox", "capital_gain", "cg_statement", "pnl", "p&l"]) or (
+            any(k in columns for k in ["isin", "symbol", "scrip"]) and any(k in columns for k in ["buy", "sell", "profit", "pnl", "gain"])
+        ):
+            return "broker_cg"
         if any(k in text_hint for k in ["crypto", "vda", "coin", "wazirx", "coindcx", "binance"]) or any(
             k in columns for k in ["coin", "exchange", "btc", "eth", "crypto", "vda", "token"]
         ):
