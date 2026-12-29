@@ -371,116 +371,149 @@ class TaxEngineTY202627:
             net_profit = gross_receipts  # Placeholder
             return net_profit, net_profit
     
-    def compute_tax(self, total_gross_income: Decimal, 
-                    total_deductions: Decimal = Decimal("0")) -> TaxCalculationResult:
+    STANDARD_DEDUCTION_NEW = Decimal("75000")
+    STANDARD_DEDUCTION_OLD = Decimal("50000")
+
+    @staticmethod
+    def _compute_slab_tax(
+        taxable_income: Decimal,
+        slabs: List[Tuple[Decimal, Optional[Decimal], Decimal]],
+    ) -> Tuple[Decimal, List[str]]:
+        """
+        Compute progressive slab tax with contiguous half-open intervals (lower, upper].
+        No off-by-one errors: amount in slab = min(taxable_income, upper) - lower.
+        """
+        tax = Decimal("0")
+        notes: List[str] = []
+        for idx, (lower, upper, rate) in enumerate(slabs, start=1):
+            if taxable_income <= lower:
+                break
+            ceiling = taxable_income if upper is None else min(taxable_income, upper)
+            amount_in_slab = ceiling - lower
+            slab_tax = amount_in_slab * rate / Decimal("100")
+            tax += slab_tax
+            upper_label = f"₹{upper}" if upper is not None else "above"
+            notes.append(f"Slab {idx}: ₹{lower}-{upper_label} at {rate}% on ₹{amount_in_slab} = ₹{slab_tax}")
+        return tax, notes
+
+    @staticmethod
+    def _old_regime_slabs_for_age(age: int) -> List[Tuple[Decimal, Optional[Decimal], Decimal]]:
+        """Return statutory Old Regime slabs based on taxpayer age."""
+        if age >= 80:
+            # Super Senior Citizen (80+): basic exemption ₹5L
+            return [
+                (Decimal("0"), Decimal("500000"), Decimal("0")),
+                (Decimal("500000"), Decimal("1000000"), Decimal("20")),
+                (Decimal("1000000"), None, Decimal("30")),
+            ]
+        if age >= 60:
+            # Senior Citizen (60-79): basic exemption ₹3L
+            return [
+                (Decimal("0"), Decimal("300000"), Decimal("0")),
+                (Decimal("300000"), Decimal("500000"), Decimal("5")),
+                (Decimal("500000"), Decimal("1000000"), Decimal("20")),
+                (Decimal("1000000"), None, Decimal("30")),
+            ]
+        # Individual below 60: basic exemption ₹2.5L
+        return [
+            (Decimal("0"), Decimal("250000"), Decimal("0")),
+            (Decimal("250000"), Decimal("500000"), Decimal("5")),
+            (Decimal("500000"), Decimal("1000000"), Decimal("20")),
+            (Decimal("1000000"), None, Decimal("30")),
+        ]
+
+    @staticmethod
+    def _compute_surcharge(
+        tax_after_rebate: Decimal,
+        taxable_income: Decimal,
+        regime: str,
+    ) -> Decimal:
+        """Compute surcharge (New Regime capped at 25%; Old Regime up to 37%)."""
+        if taxable_income <= Decimal("5000000"):
+            return Decimal("0")
+        if taxable_income <= Decimal("10000000"):
+            rate = Decimal("10")
+        elif taxable_income <= Decimal("20000000"):
+            rate = Decimal("15")
+        elif regime == "new" or taxable_income <= Decimal("50000000"):
+            rate = Decimal("25")
+        else:
+            rate = Decimal("37")
+        return tax_after_rebate * rate / Decimal("100")
+
+    def compute_tax(
+        self,
+        total_gross_income: Decimal,
+        total_deductions: Decimal = Decimal("0"),
+        is_salaried: bool = False,
+        age: int = 30,
+    ) -> TaxCalculationResult:
         """
         Compute tax using chosen regime.
-        Implements New Regime Sec 115ACA vs Old Regime with deductions.
+        - New Regime: allows ₹75,000 standard deduction (if salaried/pensioner),
+          ignores Chapter VI-A deductions (80C/80D/etc.), same slabs for all ages.
+        - Old Regime: allows ₹50,000 standard deduction (if salaried/pensioner) plus
+          Chapter VI-A deductions subtracted once, and age-based slabs (<60, 60-79, 80+).
         """
-        
-        # Total income after deductions
-        total_income = max(total_gross_income - total_deductions, Decimal("0"))
-        
+        gross = max(Decimal(str(total_gross_income)), Decimal("0"))
+        deductions = max(Decimal(str(total_deductions)), Decimal("0"))
+
         if self.regime == "new":
-            return self._compute_new_regime(total_income)
-        else:
-            return self._compute_old_regime(total_income, total_deductions)
-    
-    def _compute_new_regime(self, total_income: Decimal) -> TaxCalculationResult:
+            return self._compute_new_regime(gross, is_salaried=is_salaried, age=age)
+        return self._compute_old_regime(gross, deductions, is_salaried=is_salaried, age=age)
+
+    def _compute_new_regime(
+        self,
+        gross_total_income: Decimal,
+        is_salaried: bool = False,
+        age: int = 30,
+    ) -> TaxCalculationResult:
         """
-        New Regime Sec 115ACA tax slabs (TY 2026-27):
-        - Default regime
-        - No 80C/80D deductions allowed (deductions not permitted)
-        - Slabs as per Finance Act 2026
+        New Regime (Sec 115BAC, Finance Act 2025 / TY 2026-27):
+        - Standard deduction: ₹75,000 (salaried/pensioner only, capped at gross).
+        - Chapter VI-A deductions (80C/80D) are NOT allowed.
+        - Slabs (uniform across all ages): 0-4L 0%, 4-8L 5%, 8-12L 10%,
+          12-16L 15%, 16-20L 20%, 20-24L 25%, 24L+ 30%.
+        - Rebate u/s 87A: up to ₹60,000 if taxable income <= ₹12,00,000,
+          with marginal relief above ₹12,00,000.
+        - Surcharge capped at 25%; Health & Education Cess 4%.
         """
-        
-        tax = Decimal("0")
-        notes = ""
-        
-        # Slabs from ty_2026_27.json newRegime
-        slabs = [
+        gross = max(Decimal(str(gross_total_income)), Decimal("0"))
+        std_deduction = min(gross, self.STANDARD_DEDUCTION_NEW) if is_salaried else Decimal("0")
+        taxable_income = max(gross - std_deduction, Decimal("0"))
+
+        slabs: List[Tuple[Decimal, Optional[Decimal], Decimal]] = [
             (Decimal("0"), Decimal("400000"), Decimal("0")),
-            (Decimal("400001"), Decimal("800000"), Decimal("5")),
-            (Decimal("800001"), Decimal("1200000"), Decimal("10")),
-            (Decimal("1200001"), Decimal("1600000"), Decimal("15")),
-            (Decimal("1600001"), Decimal("2000000"), Decimal("20")),
-            (Decimal("2000001"), None, Decimal("30")),
+            (Decimal("400000"), Decimal("800000"), Decimal("5")),
+            (Decimal("800000"), Decimal("1200000"), Decimal("10")),
+            (Decimal("1200000"), Decimal("1600000"), Decimal("15")),
+            (Decimal("1600000"), Decimal("2000000"), Decimal("20")),
+            (Decimal("2000000"), Decimal("2400000"), Decimal("25")),
+            (Decimal("2400000"), None, Decimal("30")),
         ]
-        
-        remaining = total_income
-        
-        for i, (min_val, max_val, rate) in enumerate(slabs):
-            if remaining <= Decimal("0"):
-                break
-                
-            slab_min = max(remaining, min_val if min_val != Decimal("0") else Decimal("0"))
-            slab_max = max_val if max_val is not None else remaining + Decimal("1")
-            
-            # Calculate amount in this slab
-            amount_in_slab = min(max(Decimal("0"), remaining - min_val + Decimal("1")), 
-                                  max_val - min_val + Decimal("1"))
-            if i > 0:
-                amount_in_slab = min(remaining - min_val + Decimal("1"), max_val - min_val + Decimal("1"))
-            
-            # Simpler: just apply rate to the bracket
-            bracket_start = min_val if i == 0 else max(slabs[i-1][0], Decimal("1"))
-            bracket_end = max_val if max_val is not None else Decimal("999999999999")
-            
-            if total_income > min_val:
-                taxable_in_bracket = min(remaining, bracket_end - bracket_start + Decimal("1"))
-                tax_bracket = taxable_in_bracket * rate / Decimal("100")
-                tax += tax_bracket
-                notes += f"Slab {i+1}: ₹{bracket_start}-₹{bracket_end} at {rate}% = ₹{tax_bracket}, "
-            
-            remaining = Decimal("0")  # After first pass, we've covered all
-        
-        # Actually let me redo this properly
-        remaining = total_income
-        for min_val, max_val, rate in slabs:
-            if remaining <= 0:
-                break
-            # Amount in this slab
-            if max_val is None:
-                amount_in_slab = remaining
-            else:
-                amount_in_slab = max(Decimal("0"), min(remaining, max_val - min_val + Decimal("1")))
-            
-            tax += amount_in_slab * rate / Decimal("100")
-            remaining -= amount_in_slab
-        
-        # Rebate uSec 87A: Full rebate if total income ≤ ₹7 lakh (new regime)
-        rebate = Decimal("0")
-        rebate_threshold = Decimal("700000")
-        if total_income <= rebate_threshold:
-            rebate = Decimal("25000")
-        elif total_income <= rebate_threshold + Decimal("25000") * Decimal("4"):  # Partial
-            # rebate = 25000 - (totalIncome - 700000) * 0.25
-            rebate = Decimal("25000") - ((total_income - rebate_threshold) * Decimal("25")) / Decimal("100")
-            rebate = max(rebate, Decimal("0"))
-        
+
+        tax, slab_notes = self._compute_slab_tax(taxable_income, slabs)
+
+        # Section 87A rebate + marginal relief
+        rebate_limit = Decimal("1200000")
+        if taxable_income <= rebate_limit:
+            rebate = min(tax, Decimal("60000"))
+        else:
+            excess_income = taxable_income - rebate_limit
+            rebate = max(tax - excess_income, Decimal("0"))
+
         tax_after_rebate = max(tax - rebate, Decimal("0"))
-        
-        # Surcharge
-        surcharge = Decimal("0")
-        if total_income > Decimal("5000000"):
-            if total_income <= Decimal("10000000"):
-                surcharge = tax_after_rebate * Decimal("10") / Decimal("100")
-            elif total_income <= Decimal("20000000"):
-                surcharge = tax_after_rebate * Decimal("15") / Decimal("100")
-            elif total_income <= Decimal("20000000"):
-                surcharge = tax_after_rebate * Decimal("25") / Decimal("100")
-            else:
-                surcharge = tax_after_rebate * Decimal("37") / Decimal("100")
-        
+        surcharge = self._compute_surcharge(tax_after_rebate, taxable_income, regime="new")
         tax_before_cess = tax_after_rebate + surcharge
         cess = tax_before_cess * Decimal("4") / Decimal("100")
         total_tax = tax_before_cess + cess
-        
+
+        notes = f"Age={age} (uniform new-regime slabs), std_deduction=₹{std_deduction}; " + "; ".join(slab_notes)
         return TaxCalculationResult(
-            gross_total_income=total_income,  # New regime: no deductions
-            total_deductions_others=Decimal("0"),  # New regime: no deductions
-            total_deductions=Decimal("0"),
-            total_income=total_income,
+            gross_total_income=gross,
+            total_deductions_others=Decimal("0"),
+            total_deductions=std_deduction,
+            total_income=taxable_income,
             tax_before_cess=round_to_rupee(tax_before_cess),
             cess_4_percent=round_to_rupee(cess),
             total_tax_payable=round_to_rupee(total_tax),
@@ -488,75 +521,54 @@ class TaxEngineTY202627:
             net_tax_after_rebate=round_to_rupee(tax_after_rebate),
             new_regime_tax=round_to_rupee(total_tax),
             regime_chosen="new",
-            computation_notes=notes
+            computation_notes=notes,
         )
-    
-    def _compute_old_regime(self, total_income: Decimal, 
-                           total_deductions: Decimal) -> TaxCalculationResult:
+
+    def _compute_old_regime(
+        self,
+        gross_total_income: Decimal,
+        total_deductions: Decimal,
+        is_salaried: bool = False,
+        age: int = 30,
+    ) -> TaxCalculationResult:
         """
-        Old Regime tax slabs (TY 2026-27):
-        - Deductions allowed (80C, 80D, 24b, etc.)
-        - Basic exemption: ₹3 lakh
-        - Same slab rates as new regime but with deductions applied first
+        Old Regime (age-based slabs):
+        - Standard deduction: ₹50,000 (salaried/pensioner only, capped at gross).
+        - Chapter VI-A deductions (80C/80D/etc.) subtracted ONCE.
+        - Slabs: <60 (₹2.5L exempt), 60-79 (₹3L exempt), 80+ (₹5L exempt).
+        - Rebate u/s 87A: up to ₹12,500 if taxable income <= ₹5,00,000.
+        - Surcharge up to 37% above ₹5 Cr; Health & Education Cess 4%.
         """
-        
-        # Apply deductions first
-        income_after_deductions = max(total_income - total_deductions, Decimal("0"))
-        
-        tax = Decimal("0")
-        
-        # Old regime slabs
-        slabs = [
-            (Decimal("0"), Decimal("300000"), Decimal("0")),
-            (Decimal("300001"), Decimal("600000"), Decimal("5")),
-            (Decimal("600001"), Decimal("900000"), Decimal("10")),
-            (Decimal("900001"), Decimal("1200000"), Decimal("15")),
-            (Decimal("1200001"), Decimal("1500000"), Decimal("20")),
-            (Decimal("1500001"), None, Decimal("30")),
-        ]
-        
-        remaining = income_after_deductions
-        for min_val, max_val, rate in slabs:
-            if remaining <= 0:
-                break
-            if max_val is None:
-                amount_in_slab = remaining
-            else:
-                amount_in_slab = max(Decimal("0"), min(remaining, max_val - min_val + Decimal("1")))
-            
-            tax += amount_in_slab * rate / Decimal("100")
-            remaining -= amount_in_slab
-        
-        # Rebate uSec 87A: Full rebate if total income ≤ ₹5 lakh (old regime)
-        rebate = Decimal("0")
-        rebate_threshold = Decimal("500000")
-        if income_after_deductions <= rebate_threshold:
-            rebate = Decimal("25000")
-        elif income_after_deductions <= rebate_threshold + Decimal("25000") * Decimal("4"):
-            rebate = Decimal("25000") - ((income_after_deductions - rebate_threshold) * Decimal("25")) / Decimal("100")
-            rebate = max(rebate, Decimal("0"))
-        
+        gross = max(Decimal(str(gross_total_income)), Decimal("0"))
+        chapter_via = max(Decimal(str(total_deductions)), Decimal("0"))
+        std_deduction = min(gross, self.STANDARD_DEDUCTION_OLD) if is_salaried else Decimal("0")
+        combined_deductions = std_deduction + chapter_via
+        taxable_income = max(gross - combined_deductions, Decimal("0"))
+
+        slabs = self._old_regime_slabs_for_age(age)
+        tax, slab_notes = self._compute_slab_tax(taxable_income, slabs)
+
+        # Section 87A rebate (Old Regime: max ₹12,500 for taxable income <= ₹5,00,000)
+        if taxable_income <= Decimal("500000"):
+            rebate = min(tax, Decimal("12500"))
+        else:
+            rebate = Decimal("0")
+
         tax_after_rebate = max(tax - rebate, Decimal("0"))
-        
-        # Surcharge (same slabs)
-        surcharge = Decimal("0")
-        if income_after_deductions > Decimal("5000000"):
-            if income_after_deductions <= Decimal("10000000"):
-                surcharge = tax_after_rebate * Decimal("10") / Decimal("100")
-            elif income_after_deductions <= Decimal("20000000"):
-                surcharge = tax_after_rebate * Decimal("15") / Decimal("100")
-            else:
-                surcharge = tax_after_rebate * Decimal("25") / Decimal("100")  # Note: 37% above 2cr
-        
+        surcharge = self._compute_surcharge(tax_after_rebate, taxable_income, regime="old")
         tax_before_cess = tax_after_rebate + surcharge
         cess = tax_before_cess * Decimal("4") / Decimal("100")
         total_tax = tax_before_cess + cess
-        
+
+        notes = (
+            f"Age={age}, std_deduction=₹{std_deduction}, chapter_vi_a=₹{chapter_via}; "
+            + "; ".join(slab_notes)
+        )
         return TaxCalculationResult(
-            gross_total_income=total_income + total_deductions,
-            total_deductions_others=total_deductions,
-            total_deductions=total_deductions,
-            total_income=income_after_deductions,
+            gross_total_income=gross,
+            total_deductions_others=chapter_via,
+            total_deductions=combined_deductions,
+            total_income=taxable_income,
             tax_before_cess=round_to_rupee(tax_before_cess),
             cess_4_percent=round_to_rupee(cess),
             total_tax_payable=round_to_rupee(total_tax),
@@ -564,35 +576,43 @@ class TaxEngineTY202627:
             net_tax_after_rebate=round_to_rupee(tax_after_rebate),
             old_regime_tax=round_to_rupee(total_tax),
             regime_chosen="old",
-            computation_notes=f"Old regime with ₹{total_deductions} deductions allowed"
+            computation_notes=notes,
         )
-    
-    def compare_regimes(self, gross_total_income: Decimal, 
-                       total_deductions: Decimal = Decimal("0")) -> Dict[str, Any]:
-        """
-        Compare New vs Old regime and recommend.
-        Returns dict with both regime taxes and recommendation.
-        """
-        
-        new_result = self._compute_new_regime(gross_total_income - total_deductions)
-        old_result = self._compute_old_regime(gross_total_income, total_deductions)
-        
-        # Recommend lower tax
+
+    def compare_regimes(
+        self,
+        gross_total_income: Decimal,
+        total_deductions: Decimal = Decimal("0"),
+        is_salaried: bool = False,
+        age: int = 30,
+    ) -> Dict[str, Any]:
+        """Compare New Regime vs Old Regime with standard deduction and age-based slabs."""
+        gross = max(Decimal(str(gross_total_income)), Decimal("0"))
+        deductions = max(Decimal(str(total_deductions)), Decimal("0"))
+
+        new_result = self._compute_new_regime(gross, is_salaried=is_salaried, age=age)
+        old_result = self._compute_old_regime(gross, deductions, is_salaried=is_salaried, age=age)
+
         new_tax = new_result.total_tax_payable
         old_tax = old_result.total_tax_payable
-        
         recommendation = "new" if new_tax <= old_tax else "old"
-        
+
         return {
-            "gross_total_income": str(gross_total_income),
-            "total_deductions": str(total_deductions),
-            "new_regime_tax": str(new_result.total_tax_payable),
-            "old_regime_tax": str(old_result.total_tax_payable),
+            "gross_total_income": str(gross),
+            "total_deductions": str(deductions),
+            "is_salaried": is_salaried,
+            "age": age,
+            "new_standard_deduction": str(new_result.total_deductions),
+            "old_standard_deduction": str(old_result.total_deductions - old_result.total_deductions_others),
+            "new_taxable_income": str(new_result.total_income),
+            "old_taxable_income": str(old_result.total_income),
+            "new_regime_tax": str(new_tax),
+            "old_regime_tax": str(old_tax),
             "recommended_regime": recommendation,
             "tax_difference": str(round_to_rupee(old_tax - new_tax)),
             "new_net_after_rebate": str(new_result.net_tax_after_rebate),
             "old_net_after_rebate": str(old_result.net_tax_after_rebate),
-            "new_regime_higher_deductions_allowed": self.regime != "new",  # Only old allows 80C etc.
+            "new_regime_higher_deductions_allowed": False,
         }
 
 

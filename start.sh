@@ -1,46 +1,52 @@
 #!/usr/bin/env bash
 # TaxVault India Launch Script
-# Starts FastAPI (:8000) and Next.js (:3000) concurrently
+# Starts FastAPI (:8008) and Next.js (:3000) concurrently
 
 set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+BACKEND_PORT="${BACKEND_PORT:-8008}"
+FRONTEND_PORT="${FRONTEND_PORT:-3000}"
+export BACKEND_URL="http://127.0.0.1:${BACKEND_PORT}"
 
 echo "🚀 TaxVault India - TY 2026-27 Starting"
 echo "========================================"
 
-# ------- Activate venv -------
 source .venv/bin/activate
 
-# ------- Start FastAPI in background -------
-echo "🐍 Starting FastAPI on :8000..."
-cd backend
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload &
+cleanup() {
+    echo ""
+    echo "🛑 Stopping TaxVault India..."
+    kill "${FASTAPI_PID:-}" "${NEXTJS_PID:-}" 2>/dev/null || true
+    wait "${FASTAPI_PID:-}" "${NEXTJS_PID:-}" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+echo "🐍 Starting FastAPI on :${BACKEND_PORT}..."
+(cd backend && uvicorn main:app --host 127.0.0.1 --port "$BACKEND_PORT" --reload) &
 FASTAPI_PID=$!
 
-# ------- Start Next.js in background -------
-echo "⚡ Starting Next.js on :3000..."
-cd ../frontend
-npm run dev &
+echo "⚡ Starting Next.js on :${FRONTEND_PORT}..."
+(cd frontend && npx next dev -p "$FRONTEND_PORT") &
 NEXTJS_PID=$!
 
-cd ..
-
-# ------- Wait and report -------
 echo ""
 echo "========================================"
-echo "✅ TaxVault India is running!"
+echo "✅ TaxVault India is starting!"
 echo ""
-echo "📍 FastAPI (Backend):  http://localhost:8000"
+echo "📍 Next.js (Frontend): http://localhost:${FRONTEND_PORT}"
+echo "   • Dashboard  : http://localhost:${FRONTEND_PORT}"
+echo "   • Upload     : http://localhost:${FRONTEND_PORT}/upload"
+echo "   • Sample Data: http://localhost:${FRONTEND_PORT}/sample_data"
+echo ""
+echo "📍 FastAPI (Backend):  http://localhost:${BACKEND_PORT}"
 echo "   • Health:    GET /health"
 echo "   • Rule sync: GET /api/rules/sync"
 echo "   • Docs:      GET /docs"
 echo ""
-echo "📍 Next.js (Frontend): http://localhost:3000"
-echo "   • Dashboard  : http://localhost:3000"
-echo "   • Upload     : http://localhost:3000/upload"
-echo "   • Sample Data: http://localhost:3000/sample_data"
-echo ""
-echo "🛑 To stop: kill $FASTAPI_PID $NEXTJS_PID"
+echo "🛑 Press Ctrl+C to stop both servers"
 echo "========================================"
 
-# ------- Keep script running -------
-wait $FASTAPI_PID $NEXTJS_PID
+wait "$FASTAPI_PID" "$NEXTJS_PID"

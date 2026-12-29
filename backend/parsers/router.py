@@ -14,6 +14,7 @@ PDF_EXT = ".pdf"
 CSV_EXT = ".csv"
 XLSX_EXT = ".xlsx"
 XLS_EXT = ".xls"
+JSON_EXT = ".json"
 
 # ------- Password Unlocker -------
 def unlock_pdf_with_pan(pdf_path: str, pan: str) -> Optional[bytes]:
@@ -81,6 +82,7 @@ def detect_file_format(file_path: str) -> str:
         CSV_EXT: "csv",
         XLSX_EXT: "xlsx",
         XLS_EXT: "xls",
+        JSON_EXT: "json",
     }
     return format_map.get(ext, "unknown")
 
@@ -103,69 +105,66 @@ def get_parser_for_format(format_type: str) -> str:
 def detect_document_type(file_path: str, content_hint: str = "") -> str:
     """
     Detect the type of tax document.
-    Returns one of: 'form16', 'ais', 'tis', '26as', 'bank_stmt', 'crypto', 
+    Returns one of: 'form16', 'ais', 'tis', '26as', 'bank_statement', 'crypto',
                     'deductions', 'unknown'
     """
+    import json
     import pikepdf
-    
-    ext = Path(file_path).suffix.lower()
-    text_hint = content_hint.lower()
-    
-    # Check for Form 16 (Part A has 'PART A' header, Part B has salary breakdown)
+
+    path_obj = Path(file_path)
+    ext = path_obj.suffix.lower()
+    text_hint = f"{content_hint} {path_obj.name}".lower()
+
+    # Check PDF content first
     if ext == ".pdf":
         try:
             with pikepdf.open(file_path) as pdf:
                 if pdf.pages:
-                    first_text = pdf.pages[0].extract_text() or ""
-                    if "PART A" in first_text or "Part A" in first_text:
+                    first_text = (pdf.pages[0].extract_text() or "").lower()
+                    if "part a" in first_text or "form 16" in first_text or "form16" in first_text:
                         return "form16"
-                    if "COMPUTATION OF INCOME" in first_text or "Salary" in first_text:
-                        return "form16_part_b"
-        except:
+                    if "26as" in first_text:
+                        return "26as"
+        except Exception:
             pass
-    
-    # AIS JSON detection
-    if file_path.endswith(".json") and "annualInformation" in text_hint:
-        return "ais"
-    
-    # Form 26AS detection
-    if ext == ".pdf" or "Form 26AS" in text_hint:
-        return "26as"
-    
-    # TIS (Taxpayer Information Summary)
-    if "Taxpayer Information Summary" in text_hint or "TIS" in text_hint:
-        return "tis"
-    
-    # Bank statement patterns
+        if "form16" in text_hint or "form 16" in text_hint or "form_16" in text_hint:
+            return "form16"
+        if "26as" in text_hint:
+            return "26as"
+        return "form16"
+
+    # JSON detection (inspect keys + filename hint)
+    if ext == ".json":
+        raw = ""
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            raw = json.dumps(data).lower()
+        except Exception:
+            pass
+        if "ais" in text_hint or "annualinformation" in text_hint or "annualinformation" in raw or "ais_" in raw:
+            return "ais"
+        if "deduction" in text_hint or any(k in raw for k in ["80c", "80d", "section80"]):
+            return "deductions"
+        if "tis" in text_hint or "taxpayer information summary" in raw:
+            return "tis"
+        return "unknown"
+
+    # CSV / Excel detection (check crypto BEFORE generic bank statement)
     if ext in [".csv", ".xlsx", ".xls"]:
-        # Check CSV headers
+        columns = ""
         try:
             import pandas as pd
-            df = pd.read_csv(file_path) if ext == ".csv" else pd.read_excel(file_path)
-            columns = str(df.columns).lower()
-            if "transaction_date" in columns or "date" in columns:
-                if "salary" in columns or "gross" in columns:
-                    return "bank_salary"
-                return "bank_statement"
-        except:
+            df = pd.read_csv(file_path, nrows=5) if ext == ".csv" else pd.read_excel(file_path, nrows=5)
+            columns = " ".join(str(c).lower() for c in df.columns)
+        except Exception:
             pass
+        if any(k in text_hint for k in ["crypto", "vda", "coin", "wazirx", "coindcx", "binance"]) or any(
+            k in columns for k in ["coin", "exchange", "btc", "eth", "crypto", "vda", "token"]
+        ):
+            return "crypto"
         return "bank_statement"
-    
-    # Crypto CSV patterns
-    if ext == ".csv":
-        try:
-            import pandas as pd
-            df = pd.read_csv(file_path)
-            columns = str(df.columns).lower()
-            if "coin" in columns or "exchange" in columns or "btc" in columns or "eth" in columns:
-                return "crypto"
-        except:
-            pass
-    
-    # Deductions JSON
-    if file_path.endswith(".json") and any(k in text_hint for k in ["80c", "80d", "section80"]):
-        return "deductions"
-    
+
     return "unknown"
 
 

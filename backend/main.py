@@ -65,9 +65,11 @@ class PANCheck(BaseModel):
 class TaxCalculationRequest(BaseModel):
     """Tax calculation request."""
     gross_total_income: Decimal = Field(..., gt=0, description="Gross total income before deductions")
-    total_deductions: Decimal = Field(default=Decimal("0"), ge=0, description="Total deductions uSec 80C, 80D, etc.")
-    regime: str = Field("new", pattern="^(new|old)$", description="Tax regime: new (Sec 115ACA) or old")
-    
+    total_deductions: Decimal = Field(default=Decimal("0"), ge=0, description="Chapter VI-A deductions (80C, 80D, etc.)")
+    regime: str = Field("new", pattern="^(new|old)$", description="Tax regime: new (Sec 115BAC) or old")
+    is_salaried: bool = Field(default=False, description="Apply standard deduction (₹75k new / ₹50k old) for salaried/pensioners")
+    age: int = Field(default=30, ge=0, le=120, description="Taxpayer age (affects Old Regime slabs: <60, 60-79, 80+)")
+
     @validator("gross_total_income")
     def income_must_be_positive(cls, v):
         if v <= 0:
@@ -78,6 +80,8 @@ class RegimeComparisonRequest(BaseModel):
     """Regime comparison request."""
     gross_total_income: Decimal = Field(..., gt=0)
     total_deductions: Decimal = Field(default=Decimal("0"), ge=0)
+    is_salaried: bool = Field(default=False)
+    age: int = Field(default=30, ge=0, le=120)
     
 class UploadResponse(BaseModel):
     """Upload response model."""
@@ -169,6 +173,8 @@ async def calculate_tax(
         result = engine.compute_tax(
             total_gross_income=request.gross_total_income,
             total_deductions=request.total_deductions,
+            is_salaried=request.is_salaried,
+            age=request.age,
         )
         
         # Audit log
@@ -227,26 +233,27 @@ async def compare_regimes(
         comparison = engine.compare_regimes(
             gross_total_income=request.gross_total_income,
             total_deductions=request.total_deductions,
+            is_salaried=request.is_salaried,
+            age=request.age,
         )
-        
-        # Also compute old regime explicitly
-        engine_old = get_tax_engine(regime="old")
-        old_result = engine_old._compute_old_regime(
-            total_income=request.gross_total_income - request.total_deductions,
-            total_deductions=request.total_deductions,
-        )
-        
+
         return {
             "status": "success",
             "comparison": {
-                "gross_total_income": str(request.gross_total_income),
-                "total_deductions": str(request.total_deductions),
-                "new_regime_tax": str(comparison["new_regime_tax"]),
-                "old_regime_tax": str(old_result.total_tax_payable),
-                "tax_difference": str(comparison["tax_difference"]),
+                "gross_total_income": comparison["gross_total_income"],
+                "total_deductions": comparison["total_deductions"],
+                "is_salaried": comparison["is_salaried"],
+                "age": comparison["age"],
+                "new_standard_deduction": comparison["new_standard_deduction"],
+                "old_standard_deduction": comparison["old_standard_deduction"],
+                "new_taxable_income": comparison["new_taxable_income"],
+                "old_taxable_income": comparison["old_taxable_income"],
+                "new_regime_tax": comparison["new_regime_tax"],
+                "old_regime_tax": comparison["old_regime_tax"],
+                "tax_difference": comparison["tax_difference"],
                 "recommended_regime": comparison["recommended_regime"],
-                "new_regime_allows_deductions": False,  # New regime: deductions not allowed
-                "old_regime_allows_deductions": True,  # Old regime: 80C, 80D, etc. allowed
+                "new_regime_allows_deductions": False,
+                "old_regime_allows_deductions": True,
             },
         }
         
