@@ -24,3 +24,7 @@ package-lock.json
 
 # System
 .DS_Store
+
+*.db-shm
+*.db-wal
+frontend/next-env.d.ts
