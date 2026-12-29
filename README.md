@@ -90,12 +90,19 @@ Synthetic, anonymized fixtures in `sample_data/`:
 
 TaxVault India is free and always will be. If it saves you time, a ⭐ on GitHub helps others find it, and a cup of coffee (or chai, tea, café…) keeps its one human building it.
 
-| From India · UPI | Outside India · USDT (BEP-20) |
+| From India · UPI | Outside India · USDT (BNB Smart Chain / BEP20) |
 | :---: | :---: |
-| <img src="frontend/public/qr-codes/upi-bhim.png" alt="BHIM UPI QR Code" width="220" /> | <img src="frontend/public/qr-codes/binance-pay-usdt-bep20.png" alt="Binance Pay USDT BEP-20 QR Code" width="220" /> |
-| Scan with any UPI app | `Jrmerchant` · Scan with Binance App to pay |
+| <img src="frontend/public/qr-codes/upi-bhim.png" alt="BHIM UPI QR Code" width="220" /> | <img src="frontend/public/qr-codes/binance-usdt-bep20.jpg" alt="Binance USDT BEP20 Deposit QR Code" width="220" /> |
+| Scan with any UPI app | `0xe68b3c90b26a5bf7ce298be7fe13aafff4b29500` |
 
-> **Send only USDT on the BNB Chain (BEP-20) or pay via Binance Pay (`Jrmerchant`).** Tokens sent on another network (Ethereum/ERC-20, Tron/TRC-20, and so on) can't be recovered.
+**USDT Deposit Details:**
+- **Network:** `BSC` — BNB Smart Chain (BEP20)
+- **Contract Information:** `***97955`
+- **Deposit Address:** `0xe68b3c90b26a5bf7ce298be7fe13aafff4b29500`
+- **Minimum Deposit:** `>0.01 USDT`
+- **Credited / Unlocked:** `1 Confirmation(s)`
+
+> **Send only USDT on BNB Smart Chain (BEP20) to this address.** Tokens sent on another network (Ethereum/ERC-20, Tron/TRC-20, and so on) can't be recovered. Do not transact with sanctioned entities. Don't send NFTs to this address.
 
 ---
 
